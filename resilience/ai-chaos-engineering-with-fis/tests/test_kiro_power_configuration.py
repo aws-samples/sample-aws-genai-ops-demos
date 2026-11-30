@@ -20,7 +20,7 @@ class TestKiroPowerConfiguration:
     def power_root(self) -> Path:
         """Get the root directory of the Kiro Power."""
         # Navigate from tests directory to power root
-        return Path(__file__).parent.parent
+        return Path(__file__).parent.parent / "power"
     
     @pytest.fixture
     def mcp_json_path(self, power_root: Path) -> Path:
