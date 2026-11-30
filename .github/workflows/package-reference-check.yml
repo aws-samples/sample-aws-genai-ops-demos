@@ -1,0 +1,94 @@
+name: Package Reference Check
+# Checks the package names this repository tells people to install (mcp.json,
+# README.md / POWER.md commands, requirements*.txt, pyproject.toml, package.json).
+# A name that is not registered can be claimed by anyone, so every referenced
+# name must exist on PyPI / npm, must not have a malicious-package advisory, and a
+# package built in this repo must be installed from its local path.
+#   - pull_request: scans the files the PR changes.
+#   - weekly schedule: scans the whole repo on main (a package can be removed or
+#     flagged after it was merged) and opens or updates one issue on failure.
+# Network errors are reported as warnings and never fail the run.
+on:
+  pull_request:
+    branches: [main]
+  schedule:
+    - cron: "0 7 * * 1"   # every Monday 07:00 UTC
+  workflow_dispatch: {}     # allow manual runs
+permissions:
+  contents: read
+jobs:
+  package-reference-check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Run unit tests
+        run: python -m unittest discover -s .github/scripts -p "test_check_package_references.py"
+      - name: Check package references
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BASE_REF: ${{ github.base_ref }}
+        run: |
+          mkdir -p report
+          if [ "$EVENT_NAME" = "pull_request" ]; then
+            python .github/scripts/check_package_references.py --changed-from "origin/$BASE_REF" --output report/package-reference-report.txt
+          else
+            python .github/scripts/check_package_references.py --output report/package-reference-report.txt
+          fi
+      - name: Upload report
+        if: always() && github.event_name == 'schedule'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: package-reference-report
+          path: report/
+          if-no-files-found: ignore
+
+  report-issue:
+    # Only the scheduled run opens issues; the PR run just fails the check.
+    needs: package-reference-check
+    if: always() && github.event_name == 'schedule' && needs.package-reference-check.result == 'failure'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      issues: write           # needed to open or update the findings issue
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: package-reference-report
+          path: report
+      - name: Open or update the findings issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          LABEL="package-reference-check"
+          TITLE="Package reference check found problems on main"
+          gh label create "$LABEL" --repo "$REPO" \
+            --color d93f0b --description "Referenced package is unregistered, flagged malicious, or installed by registry name from this repo" \
+            2>/dev/null || true
+          {
+            echo "The weekly package reference check failed on \`main\`."
+            echo
+            echo '```'
+            cat report/package-reference-report.txt 2>/dev/null || echo "Report not available. See the run log."
+            echo '```'
+            echo
+            echo "Run: $RUN_URL"
+            echo
+            echo "This issue updates on the next run."
+          } > body.md
+          EXISTING=$(gh issue list --repo "$REPO" --state open --label "$LABEL" \
+            --json number --jq '.[0].number' 2>/dev/null || true)
+          if [ -n "$EXISTING" ]; then
+            echo "Updating issue #$EXISTING"
+            gh issue edit "$EXISTING" --repo "$REPO" --body-file body.md
+          else
+            echo "Opening a new issue"
+            gh issue create --repo "$REPO" --title "$TITLE" --label "$LABEL" --body-file body.md
+          fi

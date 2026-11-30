@@ -530,6 +530,12 @@ comment (docs) get a rule + path entry under `global_settings.suppressions` in
 moves. Do not silence it by disabling a detect-secrets plugin or excluding a path,
 which would blind the scanner to real secrets of that type going forward.
 
+#### Package references
+
+- Install a demo's own package from the repository (a local path, `--from .`, or a pinned source reference), never by registry name. An unregistered name can be claimed by anyone.
+- Sample code is not published to public registries. Set the `Private :: Do not Upload` classifier in `pyproject.toml` and `"private": true` in `package.json`.
+- Every third-party package name in configs, scripts and docs must resolve on its registry. CI checks this.
+
 #### Security scan and merge gate
 
 A PR can't merge if it adds a **new** high or critical finding (any scanner except
@@ -647,6 +653,7 @@ Applies to any string a user sees: welcome bubbles, chat prompts, button labels,
 - Write example secrets/webhooks in a real value shape (e.g. `hooks.slack.com/services/T00/B00/x`) — use an angle-bracket token like `<SLACK_WEBHOOK_URL>`
 - Silence a scanner false positive by disabling a detect-secrets plugin or excluding a path (blinds it to real secrets) — audit it and add an inline `pragma: allowlist secret` comment instead
 - Suppress a finding by line number in `.ash/.ash.yaml` (breaks as soon as code moves) — use an inline comment, or rule + path for docs
+- Run `uvx`, `pipx run`, `npx` or `pip install` on a package name the repo does not publish and own (use a local path, `--from .`, or a pinned source reference)
 - Write user-facing copy with exclamation marks, "click", directional words ("below"/"above"), or "please" (see Writing section)
 - Put emoji or Unicode glyphs (✓, ⚠, ⛔, 🔒, 🎉) in UI copy — use a Cloudscape `StatusIndicator` / `Icon` / `Alert` instead
 
