@@ -2,7 +2,7 @@
 #
 # Agreed contract from the analyse phase (workflow run rr-1) for the resilience-review skill
 # (Agent Tools repository, skills/resilience-review, analysed and tested at commit
-# 0cfaa2a25fc1ff4d7511bba68b6b4d257b94931a, main's head at the time; deploys fetch main).
+# 0cfaa2a25fc1ff4d7511bba68b6b4d257b94931a, main's head at the time; deploys fetch main).  # pragma: allowlist secret
 # Drives this demo's Lab (engine from shared/devops-agent/lab/): engine handlers, API, UI
 # cards. Handlers live in lab/handlers.py; lab/tests/test_lab.py keeps the two consistent.
 #
@@ -60,7 +60,7 @@ capability:
   name: resilience-review
   source: agent-tools
   # The commit the demo was analysed and tested against; deploys fetch main (skills[].deployRef).
-  ref: 0cfaa2a25fc1ff4d7511bba68b6b4d257b94931a
+  ref: 0cfaa2a25fc1ff4d7511bba68b6b4d257b94931a  # git commit SHA, not a secret  # pragma: allowlist secret
   # Declared in SKILL.md front matter: aws-devops-agent-skills.agent-types "CHAT".
   # One motion, so no alarm, no SNS, no webhook, no Evaluation.
   agentTypes: [chat]
@@ -247,7 +247,7 @@ skills:
     source: agent-tools
     kind: skill
     # Tested commit (shown as "tested at" in the Lab's skill panel, and the source link).
-    ref: 0cfaa2a25fc1ff4d7511bba68b6b4d257b94931a
+    ref: 0cfaa2a25fc1ff4d7511bba68b6b4d257b94931a  # git commit SHA, not a secret  # pragma: allowlist secret
     # What deploy-all passes to the shared deploy-skill, and what the Lab's "register it"
     # command uses: the latest skill on main, for the one agent type it declares (CHAT).
     # If the Agent Space rejects CHAT, the skill README says to choose All agents: re-run
