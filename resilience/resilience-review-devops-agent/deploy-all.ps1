@@ -46,13 +46,12 @@ Write-Host "====================================================================
 Write-Host "  What this deploys:  an Agent Space, a small serverless orders API (HTTP API, Lambda in"
 Write-Host "                      two AZs, DynamoDB global table and a secret, both replicated to a"
 Write-Host "                      recovery Region), and the Demo Lab (control room) behind CloudFront."
-Write-Host "  Time to deploy:     about 20 to 25 minutes (estimate, not measured): Agent Space ~3,"
-Write-Host "                      orders workload ~10-12 (the replica), Lab ~5-8 (CloudFront), seed"
-Write-Host "                      and skill registration ~2."
+Write-Host "  Time to deploy:     about 15 minutes (14 measured on 2026-12-08), most of it"
+Write-Host "                      the orders workload (the replicas) and the Lab (CloudFront)."
 Write-Host "  Running cost:       about `$0.65 per day while deployed (Secrets Manager interface" -ForegroundColor Yellow
 Write-Host "                      endpoint in 2 AZs ~`$0.58, secret + replica, DynamoDB on demand," -ForegroundColor Yellow
 Write-Host "                      Lambda, CloudFront < `$0.10) plus AWS DevOps Agent time at list price" -ForegroundColor Yellow
-Write-Host "                      (about `$0.75-2 per review). Tear down with .\destroy-all.ps1." -ForegroundColor Yellow
+Write-Host "                      (about `$1-2.25 per review). Tear down with .\destroy-all.ps1." -ForegroundColor Yellow
 Write-Host ""
 
 # -----------------------------------------------------------------------------

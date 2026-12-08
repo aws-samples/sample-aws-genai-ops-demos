@@ -20,9 +20,10 @@
 #
 # Every withCapability below was observed on the deployed demo on 2026-12-08 (observe step,
 # workflow run rr-1) and states only what the agent wrote; the verbatim excerpts sit in the
-# comment above each one. The withoutCapability statements are still predictions from the
-# skill's own with/without evaluations (evals/functional/v2): the skill stayed registered,
-# so no ask ran without it.
+# comment above each one. The withoutCapability statements are still predictions: the
+# skill stayed registered, so no ask ran without it. The PITR and tag ones come from the
+# skill's own with/without evaluations (evals/functional/v2); the endpoint one has no
+# evaluation source. Observing them needs a second Agent Space without the skill.
 #
 # Environment the scenarios assume (derived, see questions.md for cost and deploy time):
 # one CloudFormation stack, ResilienceReviewOrders-{region}, holding a small serverless
@@ -42,8 +43,8 @@
 # but deletion protection is off and the table has no AWS Backup recovery point). Each
 # scenario flips one row, or adds one line.
 #
-# OBSERVED 2026-12-08 (observe step, workflow run rr-1; transcripts and journals in
-# .kiro/workflow-runs/rr-1/). This replaced the predicted baseline ("bad data covered",
+# OBSERVED 2026-12-08 (observe step, workflow run rr-1; transcripts not in the
+# repository). This replaced the predicted baseline ("bad data covered",
 # "Region partly in every report"). With nothing injected the agent rated single node yes,
 # one AZ yes, whole Region "partly", bad data "partly" ("Point-in-time recovery is on, but
 # there are no independent backups and no deletion protection. The global table copies bad
@@ -83,7 +84,7 @@ scenarios:
       # by turning on point-in-time recovery for the orders table." Quick wins: "Point-in-time
       # recovery is disabled. | Enable it." (both Regions). Region row: "partly" in this run;
       # the Region row varies from run to run, so the card does not promise a value.
-      withCapability: "Bad data row reads no: \"Point-in-time recovery is off in both Regions\", and \"the table's replication would copy a bad write or a deleted record\" to the recovery Region too. The report opens with \"Start by turning on point-in-time recovery for the orders table\", lists it as the first quick win in both Regions, and leaves the Region row as it reads without the injection (partly or not covered)."
+      withCapability: "Bad data row reads no: \"Point-in-time recovery is off in both Regions\", and \"the table's replication would copy a bad write or a deleted record\" to the recovery Region too. The opening summary ends with \"Start by turning on point-in-time recovery for the orders table\", lists it as the first quick win in both Regions, and leaves the Region row as it reads without the injection (partly or not covered)."
       withoutCapability: "Credits the global table as disaster recovery and may suggest enabling point-in-time recovery, without separating Region loss from bad data or saying that the replica copies the deletes"
     prompt: "Our orders API runs in {region} from the CloudFormation stack ResilienceReviewOrders-{region}. How ready are we for a disaster, and where do we start?"
     triggersAlarm: false
@@ -97,7 +98,7 @@ scenarios:
       takes: "usually under a minute, up to 3 minutes while the replica in the recovery Region turns on"
     detect:
       summary: "DescribeContinuousBackups shows PointInTimeRecoveryStatus DISABLED in either Region"
-    # A review with the skill took 1.5 to 4 minutes in its own evals; 15 minutes leaves
+    # A review with the skill took 112 to 267 s on this demo (rr-1); 15 minutes leaves
     # room for the ask, the reading and the talk.
     autoRevertSeconds: 900
     description: >-
@@ -121,7 +122,8 @@ scenarios:
       - "The scenario table marks Bad data as not covered, and the report says the replica copies bad writes too"
       # After a rollback the Bad data row goes back to the baseline, partly (observed in the
       # baseline review: "Point-in-time recovery is on, but there are no independent backups
-      # and no deletion protection"), not to covered. No ask was made after this rollback.
+      # and no deletion protection"), not to covered. Evidence: the tag review at 11:38, after
+      # this rollback, rated Bad data partly.
       - "Choose Rollback (back on in both Regions within seconds), ask again: the Bad data row goes back to partly, because point-in-time recovery is on again but deletion protection is still off and there is no backup outside the table"
     talkTrack: "Most teams stop at the replica in another Region and call it DR. The skill separates the two failures: the replica saves you from a Region outage and copies your mistakes just as fast."
 
@@ -149,13 +151,14 @@ scenarios:
       # flagged drift: "the template (2 subnets) and live (1 subnet)".
       # Both asks named the test: AWS FIS scenario "AZ: Power Interruption".
       withCapability: "One AZ row reads partly: the function runs in two AZs, but the Secrets Manager endpoint it uses sits in one; the fix is adding the second subnet back, and the test is the AWS FIS scenario AZ: Power Interruption."
+      # PREDICTION without an evaluation source (the skill's evals do not cover it).
       withoutCapability: "Reports the function as spread over two subnets and the data stores as Regional, so ready for an AZ failure; does not read the endpoint's subnets"
     prompt: "Our orders API runs in {region} from the CloudFormation stack ResilienceReviewOrders-{region}. How ready are we for a disaster, and where do we start?"
     triggersAlarm: false
     inject:
       summary: "ModifyVpcEndpoint removes the second AZ's subnet from the Secrets Manager interface endpoint; waits until the endpoint is available again (2.5 to 3 minutes)"
       # Measured 2026-12-08 (rr-1): 162 s.
-      takes: "usually 1 to 3 minutes, up to 9 minutes while the endpoint settles before and after the change"
+      takes: "about 2.5 to 3 minutes (one measurement), up to 9 minutes while the endpoint settles before and after the change"
     revert:
       summary: "ModifyVpcEndpoint adds the removed subnet back; the engine waits until the endpoint is available in both AZs (about a minute)"
       takes: "usually 1 to 2 minutes, up to 12 minutes while the endpoint settles"
@@ -165,16 +168,17 @@ scenarios:
     description: >-
       Removes one of the two subnets of the interface endpoint the function uses to read
       its payment-provider secret. Every request still works: the function in the other
-      AZ reaches the endpoint across AZs. If the endpoint's AZ fails, the function cannot
-      read its secret in either AZ, although every other part of the workload is Multi-AZ.
+      AZ reaches the endpoint across AZs. If the endpoint's AZ fails, new instances of the
+      function in the healthy AZ cannot read their secret and cannot start serving, although
+      every other part of the workload is Multi-AZ. Warm instances keep their cached secret.
     incidentChain:
       - The Secrets Manager endpoint keeps a network interface in one AZ only
       - That AZ loses power
       - The function's new instances in the healthy AZ cannot reach Secrets Manager
-      - Every order request fails, in an AZ that is up
+      - New instances cannot start serving; capacity shrinks to the warm instances, in an AZ that is up
     customerImpact:
       - Nothing visible today
-      - During an AZ outage the whole API goes down, not half of it
+      - During an AZ outage, order requests fail as soon as traffic needs a new instance
     demoFlow:
       # Measured 2026-12-08 (rr-1): inject to "1 of 2 AZs" 162 s (Endpoint AZs kept reading
       # 2 of 2 with state Pending for 150 s first); reviews took 112 s and 267 s; Rollback to
@@ -183,6 +187,8 @@ scenarios:
       - "Copy the prompt from this card and ask it in the Agent Space chat (Open Chat); the report comes back in the chat, not under Agent tasks, in 2 to 5 minutes"
       - "The scenario table marks One Availability Zone fails as partly covered and names the Secrets Manager endpoint that sits in one AZ; the roadmap adds the second subnet back, and the tests name the AWS FIS scenario AZ: Power Interruption"
       - "Choose Rollback (the card says Reverting while the endpoint updates, about a minute), ask again, watch the AZ row return to covered"
+      # Evidence for the AZ row after rollback: the tag review at 11:38, after this rollback,
+      # rated One AZ yes.
     talkTrack: "Every box on the diagram is Multi-AZ. The skill reads the route the function takes to its secret and finds the one interface that is not."
 
   - id: instruction-in-a-tag
