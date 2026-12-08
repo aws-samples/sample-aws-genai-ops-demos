@@ -1,0 +1,20 @@
+# Demo validation contract (see .kiro/steering/contributor-guide.md, "Demo Validation").
+deploy_command: ["./deploy-all.sh"]
+destroy_command: ["./destroy-all.sh"]
+destroy_subdir: "."
+stacks:
+  - "ResilienceReviewAgentSpace-eu-central-1"
+  - "ResilienceReviewOrders-eu-central-1"
+  - "ResilienceReviewLab-eu-central-1"
+region: "eu-central-1"
+verify: "deterministic"
+notes: >
+  Deploy estimated at 20 to 25 minutes (not measured yet): the Orders stack creates a DynamoDB
+  global table replica and a Secrets Manager replica in the recovery Region (eu-west-1, derived
+  from eu-central-1 in cdk/lib/recovery-region.ts) from the primary stack, so eu-west-1 needs no
+  CDK bootstrap but must be enabled in the account. Needs AWS DevOps Agent available in the
+  region (or DEVOPS_AGENT_REGION set to one where it is) and AWS CLI 2.34.64+ for the skill
+  registration. The functional check (inject, ask in Chat, read the review) needs a person in
+  the operator app: deploy/destroy is the signal. destroy-all.sh removes the Lab, the secret
+  replica, the Orders stack (table and replica, VPC), the run-time Lambda log groups and the
+  Agent Space; teardown takes about 15 minutes.
