@@ -138,6 +138,8 @@ def get_status() -> Dict[str, Any]:
             logger.warning('probe %s failed: %s', sid, e)
             probe = {'injected': False, 'error': str(e)}
         entry: Dict[str, Any] = {'injected': bool(probe.get('injected')), 'facts': list(probe.get('facts') or [])}
+        if probe.get('settling') and not entry['injected']:
+            entry['settling'] = True       # reverted, still settling: the card reads Reverting
         if probe.get('error'):
             entry['error'] = probe['error']
         if sid in running:
@@ -178,6 +180,22 @@ def inject(scenario_id: str) -> Dict[str, Any]:
     }
 
 
+def _rollback_not_open(scenario: Dict[str, Any], view: Dict[str, Any]) -> Dict[str, Any]:
+    """The run has no open rollback callback: say which step is running and how long it takes
+    (`takes` in lab/scenarios.yaml), rather than "retry in a few seconds" for a 9-minute step."""
+    steps = view.get('steps') or {}
+    name = scenario['name']
+    if steps.get('await-rollback') == 'success' or steps.get('revert') == 'in-progress':
+        takes = (scenario.get('revert') or {}).get('takes')
+        return {'success': True, 'scenario': scenario['id'], 'executionArn': view.get('executionArn'),
+                'message': f'{name}: the revert is already running' + (f' ({takes})' if takes else '')
+                           + '. The card reads Not injected when it is done.'}
+    takes = (scenario.get('inject') or {}).get('takes')
+    return {'success': False, 'statusCode': 409, 'scenario': scenario['id'],
+            'message': f'{name}: the injection is still running' + (f' ({takes})' if takes else '')
+                       + '. Roll back once the card reads Injected; if you do nothing, it reverts on its own.'}
+
+
 def rollback(scenario_id: str) -> Dict[str, Any]:
     scenario = scenarios.get(scenario_id)
     if scenario is None:
@@ -189,7 +207,7 @@ def rollback(scenario_id: str) -> Dict[str, Any]:
         if eng.request_rollback(running):
             return {'success': True, 'message': f"{scenario['name']}: rollback requested, the engine is reverting.",
                     'scenario': scenario_id, 'executionArn': running['DurableExecutionArn']}
-        return {'success': False, 'statusCode': 409, 'message': 'The injection is still starting; retry in a few seconds.'}
+        return _rollback_not_open(scenario, eng.run_view(running))
 
     # No run owns the condition (changed in the console, or a run that already ended): revert
     # directly. This road runs behind CloudFront's 30 s origin timeout: use the no-wait revert

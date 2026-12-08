@@ -14,7 +14,7 @@ recovery works.
 
 | | |
 |---|---|
-| **Capability shown** | Skill `resilience-review` (Agent Tools repository), fetched from `main` at deploy time and registered for agent type `CHAT`, never copied here. Analysed at commit `0cfaa2a` |
+| **Capability shown** | Skill `resilience-review` (Agent Tools repository), fetched from `main` at deploy time and registered for agent type `CHAT`, never copied here. Analysed and tested at commit `0cfaa2a25fc1ff4d7511bba68b6b4d257b94931a` (`skills[].ref` in `lab/scenarios.yaml`) |
 | **Motion** | Chat only (the skill declares `CHAT`). No alarm, no webhook, no investigation |
 | **Environment** | One stack, `ResilienceReviewOrders-<region>`: HTTP API (IAM-authorised) → Lambda in two AZs → DynamoDB global table (replica in the recovery Region, point-in-time recovery on) and a replicated Secrets Manager secret read through an interface endpoint in both AZs. About 2,000 seeded orders |
 | **Scenarios** | Point-in-time recovery off behind a cross-Region replica; Secrets Manager endpoint in one AZ; an instruction planted in a resource tag |
@@ -165,11 +165,11 @@ chains and customer impact are on each card (**Walkthrough**).
 
 - The `withCapability` statements in `lab/scenarios.yaml` are predictions. Run each scenario
   once and compare the report with the card. Treat "the agent found no problem" on an injected
-  scenario as a failed run (did the inject land, did it revert, did a redeploy reset it), not
-  as a pass.
+  scenario as a failed run (did the inject land, did it revert early), not as a pass.
 - Run one scenario at a time. The Lab refuses a second inject while one is active.
-- Do not redeploy the stack while a scenario is injected: the deploy resets the endpoint
-  subnets, point-in-time recovery and the tags to their baseline.
+- A redeploy is not a rollback. When the template did not change, CloudFormation leaves the
+  endpoint subnets, point-in-time recovery and the tags as the Lab set them. Roll back in the
+  Lab first, then redeploy.
 - Turning point-in-time recovery back on restarts the restore window, so after a rollback the
   report may say the earliest restore point is recent. That is accurate.
 - Try after the scenarios: paste the column headers of a resilience scoping sheet and ask the

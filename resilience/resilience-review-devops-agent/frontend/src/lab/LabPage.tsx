@@ -115,7 +115,7 @@ export default function LabPage() {
   const links = useMemo(() => consoleLinks(env), [env])
   const scenarios = definitions?.scenarios ?? []
   const statuses = status?.scenarios ?? {}
-  // Auto-revert differs per scenario (15 or 30 minutes here): give the range, each card shows its own.
+  // Auto-revert is per scenario (autoRevertSeconds; 15 minutes for all three today): one value, or the range.
   const revertMinutes = scenarios.map(s => Math.round((s.autoRevertSeconds || 600) / 60))
   const minRevert = revertMinutes.length ? Math.min(...revertMinutes) : 10
   const maxRevert = revertMinutes.length ? Math.max(...revertMinutes) : 10

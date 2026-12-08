@@ -26,6 +26,8 @@ export function deriveState(st?: ScenarioStatus): LabState {
     return 'injected'
   }
   if (st.injected) return 'manual'
+  // The condition is gone but the change is still settling (a direct rollback does not wait).
+  if (st.settling) return 'reverting'
   return 'healthy'
 }
 
@@ -44,13 +46,13 @@ const STATE_INDICATOR: Record<LabState, { type: StatusIndicatorProps.Type; label
  *  progress come from the probe as-is. */
 export function FactValue({ fact }: { fact: Fact }) {
   if (fact.progress) {
-    const status = fact.status === 'error' ? 'error' : fact.status === 'success' ? 'success' : 'in-progress'
+    // The bar stays an in-progress bar: a ProgressBar with status success or error replaces the
+    // bar with its resultText, which would hide the ratio. The fact's status goes on the label.
     return (
       <ProgressBar
         variant="key-value"
         value={fact.progress.percent}
-        status={status}
-        label={fact.value}
+        label={fact.status ? <StatusIndicator type={fact.status}>{fact.value ?? ''}</StatusIndicator> : fact.value}
         description={fact.detail}
         additionalInfo={fact.progress.text}
       />

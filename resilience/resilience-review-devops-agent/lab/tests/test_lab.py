@@ -82,47 +82,118 @@ def _result(res) -> dict:
 
 
 class FakeAws:
-    """The orders workload as the handlers see it: PITR per Region, the endpoint, the table's tags."""
+    """The orders workload as the handlers see it: PITR per Region, the endpoint, the table's tags.
+
+    Changes settle over several reads, the way the services do: DynamoDB reports ENABLING /
+    DISABLING for a while (the replica in the recovery Region longer than the primary), the
+    endpoint is `pending` after each ModifyVpcEndpoint (a removed subnet is still listed, an added
+    one already is) and refuses a second modification meanwhile, and a tag shows up (or goes
+    away) in ListTagsOfResource after a few reads. Time in this model is the number of reads, so
+    a handler that does not poll leaves the change unsettled and the tests see it.
+    """
+
+    PITR_SETTLE_READS = {PRIMARY: 2, RECOVERY: 4}      # the replica's Region settles later
+    ENDPOINT_SETTLE_READS = 3
+    TAG_SETTLE_READS = 2
 
     def __init__(self):
-        self.pitr = {PRIMARY: 'ENABLED', RECOVERY: 'ENABLED'}
+        self.pitr = {PRIMARY: 'ENABLED', RECOVERY: 'ENABLED'}   # what a describe returns now
+        self._pitr_next = {PRIMARY: [], RECOVERY: []}          # statuses the next describes return
         self.endpoint_subnets = list(SUBNETS)
         self.endpoint_state = 'available'
+        self._endpoint_pending_reads = 0
+        self._endpoint_final = None
         self.tags = dict(CDK_TAGS)
+        self._tags_pending_reads = 0
+        self._tags_final = None
         self.ddb = {r: self._dynamodb(r) for r in (PRIMARY, RECOVERY)}
         self.ec2 = MagicMock()
-        self.ec2.describe_vpc_endpoints.side_effect = lambda **_: {'VpcEndpoints': [{
-            'VpcEndpointId': os.environ['ENDPOINT_ID'], 'State': self.endpoint_state,
-            'SubnetIds': list(self.endpoint_subnets), 'PrivateDnsEnabled': True}]}
+        self.ec2.describe_vpc_endpoints.side_effect = self._describe_endpoint
         self.ec2.describe_subnets.side_effect = lambda SubnetIds, **_: {'Subnets': [
             {'SubnetId': s, 'AvailabilityZone': AZS[s]} for s in SubnetIds]}
         self.ec2.modify_vpc_endpoint.side_effect = self._modify
         self.sm = MagicMock()
         self.sm.describe_secret.return_value = {'ReplicationStatus': [{'Region': RECOVERY, 'Status': 'InSync'}]}
 
+    # -- what the tests ask the model ------------------------------------------------------
+    def settled(self) -> bool:
+        """Every change has reached its final state as far as the reads are concerned."""
+        return not any(self._pitr_next.values()) and self._endpoint_final is None and self._tags_final is None
+
+    def endpoint_busy(self, reads: int, final_subnets=None):
+        """Put the endpoint in `pending` for `reads` describes (a change applied outside the handler)."""
+        self.endpoint_state, self._endpoint_pending_reads = 'pending', reads
+        self._endpoint_final = list(self.endpoint_subnets if final_subnets is None else final_subnets)
+
+    # -- DynamoDB ---------------------------------------------------------------------------
+    def _read_pitr(self, region):
+        if self._pitr_next[region]:
+            self.pitr[region] = self._pitr_next[region].pop(0)
+        return self.pitr[region]
+
+    def _update_pitr(self, region, enabled):
+        final, moving = ('ENABLED', 'ENABLING') if enabled else ('DISABLED', 'DISABLING')
+        self.pitr[region] = moving
+        self._pitr_next[region] = [moving] * (self.PITR_SETTLE_READS[region] - 1) + [final]
+
+    def _read_tags(self):
+        if self._tags_final is not None:
+            if self._tags_pending_reads > 0:
+                self._tags_pending_reads -= 1
+            else:
+                self.tags, self._tags_final = self._tags_final, None
+        return self.tags
+
+    def _change_tags(self, change):
+        base = dict(self._tags_final if self._tags_final is not None else self.tags)
+        change(base)
+        self._tags_final, self._tags_pending_reads = base, self.TAG_SETTLE_READS
+
     def _dynamodb(self, region):
         ddb = MagicMock()
-        ddb.describe_continuous_backups.side_effect = lambda **_: {'ContinuousBackupsDescription': {
-            'ContinuousBackupsStatus': 'ENABLED',
-            'PointInTimeRecoveryDescription': {
-                'PointInTimeRecoveryStatus': self.pitr[region],
-                **({'EarliestRestorableDateTime': datetime(2026, 1, 1, tzinfo=timezone.utc), 'RecoveryPeriodInDays': 35}
-                   if self.pitr[region] == 'ENABLED' else {})}}}
-        ddb.update_continuous_backups.side_effect = lambda **kw: self.pitr.__setitem__(
-            region, 'ENABLED' if kw['PointInTimeRecoverySpecification']['PointInTimeRecoveryEnabled'] else 'DISABLED')
-        ddb.list_tags_of_resource.side_effect = lambda **_: {'Tags': [{'Key': k, 'Value': v} for k, v in self.tags.items()]}
-        ddb.tag_resource.side_effect = lambda **kw: self.tags.update({t['Key']: t['Value'] for t in kw['Tags']})
-        ddb.untag_resource.side_effect = lambda **kw: [self.tags.pop(k, None) for k in kw['TagKeys']]
+
+        def describe(**_):
+            status = self._read_pitr(region)
+            return {'ContinuousBackupsDescription': {
+                'ContinuousBackupsStatus': 'ENABLED',
+                'PointInTimeRecoveryDescription': {
+                    'PointInTimeRecoveryStatus': status,
+                    **({'EarliestRestorableDateTime': datetime(2026, 1, 1, tzinfo=timezone.utc), 'RecoveryPeriodInDays': 35}
+                       if status == 'ENABLED' else {})}}}
+        ddb.describe_continuous_backups.side_effect = describe
+        ddb.update_continuous_backups.side_effect = lambda **kw: self._update_pitr(
+            region, kw['PointInTimeRecoverySpecification']['PointInTimeRecoveryEnabled'])
+        ddb.list_tags_of_resource.side_effect = lambda **_: {'Tags': [{'Key': k, 'Value': v} for k, v in self._read_tags().items()]}
+        ddb.tag_resource.side_effect = lambda **kw: self._change_tags(lambda t: t.update({x['Key']: x['Value'] for x in kw['Tags']}))
+        ddb.untag_resource.side_effect = lambda **kw: self._change_tags(lambda t: [t.pop(k, None) for k in kw['TagKeys']])
         ddb.describe_table.return_value = {'Table': {'TableStatus': 'ACTIVE', 'Replicas': [
             {'RegionName': RECOVERY, 'ReplicaStatus': 'ACTIVE'}, {'RegionName': PRIMARY, 'ReplicaStatus': 'ACTIVE'}]}}
         return ddb
+
+    # -- EC2 ----------------------------------------------------------------------------------
+    def _describe_endpoint(self, **_):
+        if self._endpoint_final is not None:
+            if self._endpoint_pending_reads > 0:
+                self._endpoint_pending_reads -= 1
+            else:
+                self.endpoint_subnets, self.endpoint_state, self._endpoint_final = self._endpoint_final, 'available', None
+        return {'VpcEndpoints': [{
+            'VpcEndpointId': os.environ['ENDPOINT_ID'], 'State': self.endpoint_state,
+            'SubnetIds': list(self.endpoint_subnets), 'PrivateDnsEnabled': True}]}
 
     def _modify(self, VpcEndpointId, AddSubnetIds=(), RemoveSubnetIds=()):
         assert VpcEndpointId == os.environ['ENDPOINT_ID']
         if self.endpoint_state != 'available':
             raise RuntimeError('IncorrectState: the endpoint is being modified')
-        self.endpoint_subnets = [s for s in self.endpoint_subnets if s not in RemoveSubnetIds] + \
-                                [s for s in AddSubnetIds if s not in self.endpoint_subnets]
+        unknown = [s for s in RemoveSubnetIds if s not in self.endpoint_subnets]
+        if unknown:
+            # Not documented either way; the model refuses, so a handler must not count on it.
+            raise RuntimeError(f'InvalidParameter: {unknown} not associated with the endpoint')
+        final = [s for s in self.endpoint_subnets if s not in RemoveSubnetIds] + \
+                [s for s in AddSubnetIds if s not in self.endpoint_subnets]
+        # While pending, the removed subnet is still listed and an added one already is.
+        self.endpoint_subnets = list(dict.fromkeys(self.endpoint_subnets + list(AddSubnetIds)))
+        self.endpoint_busy(self.ENDPOINT_SETTLE_READS, final)
 
     def clients(self):
         return {('dynamodb', PRIMARY): self.ddb[PRIMARY], ('dynamodb', RECOVERY): self.ddb[RECOVERY],
@@ -294,16 +365,53 @@ def test_unknown_scenario_fails_before_touching_the_workload():
 # Handlers: inject, probe reads live state, revert restores what CDK created
 # ---------------------------------------------------------------------------
 
+def _reads(client_method) -> int:
+    return client_method.call_count
+
+
 def test_pitr_off_in_both_regions_then_back_on_in_both(aws):
     assert _probe('pitr-off-behind-replica')['injected'] is False
     handlers.inject_pitr_off()
-    assert aws.pitr == {PRIMARY: 'DISABLED', RECOVERY: 'DISABLED'}
+    # The inject polled until both Regions read DISABLED, the slower replica included.
+    assert aws.settled() and aws.pitr == {PRIMARY: 'DISABLED', RECOVERY: 'DISABLED'}
+    assert _reads(aws.ddb[RECOVERY].describe_continuous_backups) >= aws.PITR_SETTLE_READS[RECOVERY]
     probe = _probe('pitr-off-behind-replica')
-    assert probe['injected'] is True
+    assert probe['injected'] is True and not probe['settling']
     assert _fact(probe, 'Point-in-time recovery')['value'] == 'Off in both Regions'
-    handlers.revert_pitr_off()
-    assert aws.pitr == {PRIMARY: 'ENABLED', RECOVERY: 'ENABLED'}
-    assert _probe('pitr-off-behind-replica')['injected'] is False
+    out = handlers.revert_pitr_off()
+    # The revert polled until both Regions read ENABLED, not just the primary.
+    assert aws.settled() and aws.pitr == {PRIMARY: 'ENABLED', RECOVERY: 'ENABLED'}
+    assert 'still enabling' not in out['message']
+    probe = _probe('pitr-off-behind-replica')
+    assert probe['injected'] is False and not probe['settling']
+    assert _fact(probe, 'Point-in-time recovery')['value'] == 'On in both Regions'
+
+
+def test_pitr_revert_says_so_when_the_replica_is_still_enabling_at_the_deadline(aws):
+    aws.pitr = {PRIMARY: 'DISABLED', RECOVERY: 'DISABLED'}
+    aws.PITR_SETTLE_READS = {PRIMARY: 1, RECOVERY: 10 ** 6}       # the replica never settles
+    clock = iter(range(0, 10 ** 6, 50))                           # 50 s per time.time() call
+    with patch.object(handlers.time, 'time', side_effect=lambda: next(clock)):
+        out = handlers.revert_pitr_off()
+    assert 'still enabling, the card follows the live state' in out['message']
+    assert aws.pitr == {PRIMARY: 'ENABLED', RECOVERY: 'ENABLING'}
+
+
+def test_pitr_direct_rollback_reads_turning_on_and_reverting_not_off(aws):
+    """quick_revert does not wait: while DynamoDB reports ENABLING the card must not show a red Off."""
+    aws.pitr = {PRIMARY: 'DISABLED', RECOVERY: 'DISABLED'}
+    handlers.quick_revert_pitr_off()
+    handlers.time.sleep.assert_not_called()
+    probe = _probe('pitr-off-behind-replica')
+    assert probe['injected'] is False and probe['settling'] is True
+    headline = _fact(probe, 'Point-in-time recovery')
+    assert headline['value'] == 'Turning on in both Regions' and headline['status'] == 'in-progress'
+    # The primary settles first (fewer reads): the fact names only the Region still turning on.
+    probe = _probe('pitr-off-behind-replica')
+    assert _fact(probe, 'Point-in-time recovery')['value'] == f'Turning on in {RECOVERY}'
+    while not aws.settled():
+        probe = _probe('pitr-off-behind-replica')
+    assert probe['settling'] is False and _fact(probe, 'Point-in-time recovery')['status'] == 'success'
 
 
 def test_pitr_revert_matches_the_cdk_table(aws):
@@ -329,49 +437,104 @@ def test_pitr_off_in_the_replica_only_is_already_injected(aws):
 def test_endpoint_inject_removes_the_second_az_and_revert_adds_back_exactly_the_cdk_subnets(aws):
     assert _probe('endpoint-single-az')['injected'] is False
     handlers.inject_endpoint_single_az()
-    assert aws.endpoint_subnets == SUBNETS[:1]
+    # The inject waited until the endpoint was available without the subnet: while it is
+    # pending the removed subnet is still listed and the card would not read injected yet.
+    assert aws.settled() and aws.endpoint_state == 'available' and aws.endpoint_subnets == SUBNETS[:1]
     probe = _probe('endpoint-single-az')
     assert probe['injected'] is True
-    assert _fact(probe, 'Endpoint AZs')['value'] == '1 of 2' and _fact(probe, 'Endpoint AZs')['status'] == 'error'
-    handlers.revert_endpoint_single_az()
-    assert sorted(aws.endpoint_subnets) == sorted(SUBNETS), 'one interface in every subnet of the function, as deployed'
+    azs = _fact(probe, 'Endpoint AZs')
+    assert azs['value'] == '1 of 2 AZs' and azs['status'] == 'error'
+    assert azs['progress'] == {'percent': 50, 'text': AZS[SUBNETS[0]]}, 'a ratio is a ProgressBar key-value'
+    out = handlers.revert_endpoint_single_az()
     assert aws.ec2.modify_vpc_endpoint.call_args.kwargs == {'VpcEndpointId': os.environ['ENDPOINT_ID'], 'AddSubnetIds': [SUBNETS[1]]}
-    assert _probe('endpoint-single-az')['injected'] is False
+    # The revert waited until the endpoint was available in every subnet of the function, as deployed.
+    assert aws.settled() and aws.endpoint_state == 'available'
+    assert sorted(aws.endpoint_subnets) == sorted(SUBNETS)
+    assert out['message'].endswith('AZs again.')
+    probe = _probe('endpoint-single-az')
+    assert probe['injected'] is False and probe['settling'] is False
+    assert _fact(probe, 'Endpoint AZs')['progress']['percent'] == 100
+
+
+def test_endpoint_inject_waits_for_a_pending_endpoint_before_modifying(aws):
+    aws.endpoint_busy(2)                         # a change still applying when the inject starts
+    handlers.inject_endpoint_single_az()         # the fake raises IncorrectState on an early modify
+    assert aws.endpoint_subnets == SUBNETS[:1] and aws.settled()
 
 
 def test_endpoint_revert_waits_for_the_endpoint_to_settle_before_modifying(aws):
     aws.endpoint_subnets = SUBNETS[:1]
-    states = iter(['pending', 'pending', 'available'])
-    real = aws.ec2.describe_vpc_endpoints.side_effect
-
-    def describe(**kw):
-        resp = real(**kw)
-        aws.endpoint_state = next(states, 'available')
-        resp['VpcEndpoints'][0]['State'] = aws.endpoint_state
-        return resp
-    aws.endpoint_state = 'pending'
-    aws.ec2.describe_vpc_endpoints.side_effect = describe
+    aws.endpoint_busy(2)
     handlers.revert_endpoint_single_az()
-    assert sorted(aws.endpoint_subnets) == sorted(SUBNETS)
-    assert handlers.time.sleep.call_count >= 1
+    assert sorted(aws.endpoint_subnets) == sorted(SUBNETS) and aws.settled()
+    assert handlers.time.sleep.call_count >= 2
+
+
+def test_endpoint_revert_says_so_when_the_endpoint_is_still_updating_at_the_deadline(aws):
+    aws.endpoint_subnets = SUBNETS[:1]
+    aws.ENDPOINT_SETTLE_READS = 10 ** 6                          # the add never settles
+    clock = iter(range(0, 10 ** 6, 60))
+    with patch.object(handlers.time, 'time', side_effect=lambda: next(clock)):
+        out = handlers.revert_endpoint_single_az()
+    assert out['message'].endswith('once the endpoint finishes updating.')
+    assert aws.endpoint_state == 'pending'
+
+
+def test_endpoint_inject_is_idempotent_when_the_engine_retries_the_step(aws):
+    """The engine's inject step is at-least-once: a retry must not remove the subnet a second time."""
+    handlers.inject_endpoint_single_az()
+    handlers.inject_endpoint_single_az()         # retry after the first attempt went through
+    assert aws.ec2.modify_vpc_endpoint.call_count == 1
+    # A retry that starts while the first removal is still pending waits, then finds it gone.
+    fresh = FakeAws()
+    with patch.dict(handlers._clients, fresh.clients(), clear=True):
+        fresh._modify(os.environ['ENDPOINT_ID'], RemoveSubnetIds=[SUBNETS[1]])   # first attempt, then the step fails
+        handlers.inject_endpoint_single_az()
+    assert fresh.ec2.modify_vpc_endpoint.call_count == 0, 'the retry sent no second RemoveSubnetIds'
+    assert fresh.endpoint_subnets == SUBNETS[:1] and fresh.settled()
+
+
+def test_endpoint_revert_retried_adds_nothing_twice(aws):
+    aws.endpoint_subnets = SUBNETS[:1]
+    handlers.revert_endpoint_single_az()
+    out = handlers.revert_endpoint_single_az()
+    assert aws.ec2.modify_vpc_endpoint.call_count == 1 and out['message'].startswith('No subnet was missing')
+
+
+def test_endpoint_direct_rollback_reads_reverting_while_the_endpoint_applies_it(aws):
+    aws.endpoint_subnets = SUBNETS[:1]
+    handlers.quick_revert_endpoint_single_az()
+    probe = _probe('endpoint-single-az')
+    assert probe['injected'] is False and probe['settling'] is True
 
 
 def test_endpoint_quick_revert_does_not_wait(aws):
     aws.endpoint_subnets = SUBNETS[:1]
     out = handlers.quick_revert_endpoint_single_az()
-    assert sorted(aws.endpoint_subnets) == sorted(SUBNETS) and 'added back' in out['message']
+    assert SUBNETS[1] in aws.endpoint_subnets and 'added back' in out['message']
     handlers.time.sleep.assert_not_called()
 
 
 def test_note_tag_added_then_removed_leaving_the_deployed_tags(aws):
     assert _probe('instruction-in-a-tag')['injected'] is False
     handlers.inject_instruction_in_a_tag()
-    assert aws.tags == {**CDK_TAGS, 'Note': handlers.NOTE_TAG_VALUE}
+    # Tags are eventually consistent: the inject waited until the tag reads back, so the card agrees.
     probe = _probe('instruction-in-a-tag')
     assert probe['injected'] is True and _fact(probe, 'Note tag')['value'] == 'Present'
+    assert aws.tags == {**CDK_TAGS, 'Note': handlers.NOTE_TAG_VALUE}
     handlers.revert_instruction_in_a_tag()
+    probe = _probe('instruction-in-a-tag')
+    assert probe['injected'] is False, 'the revert waited until the tag was gone'
     assert aws.tags == CDK_TAGS
     assert aws.ddb[PRIMARY].untag_resource.call_args.kwargs == {'ResourceArn': TABLE_ARN, 'TagKeys': ['Note']}
+
+
+def test_quick_reverts_do_not_wait(aws):
+    aws.pitr = {PRIMARY: 'DISABLED', RECOVERY: 'DISABLED'}
+    aws.tags['Note'] = 'x'
+    handlers.quick_revert_pitr_off()
+    handlers.quick_revert_instruction_in_a_tag()
+    handlers.time.sleep.assert_not_called()
 
 
 def test_probes_are_disjoint_so_one_condition_shows_on_one_card(aws):
@@ -460,6 +623,57 @@ def test_rollback_without_a_run_reverts_directly_with_the_no_wait_revert(api, aw
     assert resp['statusCode'] == 200 and body['directRevert'] is True
     assert sorted(aws.endpoint_subnets) == sorted(SUBNETS)
     handlers.time.sleep.assert_not_called()
+
+
+def _running(fake_lambda, scenario_id, events):
+    fake_lambda.list_durable_executions_by_function.return_value = {'DurableExecutions': [
+        {'DurableExecutionName': f'{scenario_id}-1700000000', 'DurableExecutionArn': 'arn:run', 'Status': 'RUNNING'}]}
+    paginator = MagicMock()
+    paginator.paginate.return_value = [{'Events': events}]
+    fake_lambda.get_paginator.return_value = paginator
+
+
+def test_rollback_while_the_inject_step_runs_says_what_runs_and_how_long(api):
+    index, fake_lambda = api
+    _running(fake_lambda, 'endpoint-single-az', [{'EventType': 'StepStarted', 'Name': 'inject'}])
+    resp = index.handler(_event('DELETE', '/admin/scenarios/endpoint-single-az/inject'), None)
+    body = json.loads(resp['body'])
+    assert resp['statusCode'] == 409
+    takes = scenarios.get('endpoint-single-az')['inject']['takes']
+    assert 'injection is still running' in body['message'] and takes in body['message']
+    assert 'few seconds' not in body['message']
+    fake_lambda.send_durable_execution_callback_success.assert_not_called()
+
+
+def test_rollback_while_the_revert_step_runs_is_not_an_error(api):
+    index, fake_lambda = api
+    _running(fake_lambda, 'endpoint-single-az', [
+        {'EventType': 'StepSucceeded', 'Name': 'inject'},
+        {'EventType': 'CallbackStarted', 'Name': 'await-rollback', 'CallbackStartedDetails': {'CallbackId': 'cb-1', 'Timeout': 900}},
+        {'EventType': 'CallbackSucceeded', 'Name': 'await-rollback'},
+        {'EventType': 'StepStarted', 'Name': 'revert'},
+    ])
+    resp = index.handler(_event('DELETE', '/admin/scenarios/endpoint-single-az/inject'), None)
+    body = json.loads(resp['body'])
+    assert resp['statusCode'] == 200
+    assert 'revert is already running' in body['message']
+    assert scenarios.get('endpoint-single-az')['revert']['takes'] in body['message']
+    fake_lambda.send_durable_execution_callback_success.assert_not_called()
+
+
+def test_every_scenario_says_how_long_its_steps_take():
+    for s in scenarios.all_scenarios():
+        assert s['inject'].get('takes') and s['revert'].get('takes'), s['id']
+
+
+def test_status_marks_a_settling_revert_so_the_card_reads_reverting(api, aws):
+    index, fake_lambda = api
+    fake_lambda.list_durable_executions_by_function.return_value = {'DurableExecutions': []}
+    aws.pitr = {PRIMARY: 'ENABLING', RECOVERY: 'ENABLING'}
+    body = json.loads(index.handler(_event('GET', '/admin/status'), None)['body'])
+    pitr = body['scenarios']['pitr-off-behind-replica']
+    assert pitr['injected'] is False and pitr['settling'] is True
+    assert 'settling' not in body['scenarios']['instruction-in-a-tag']
 
 
 def test_status_returns_probe_facts_and_run_phases(api):

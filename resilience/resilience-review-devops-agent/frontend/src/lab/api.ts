@@ -117,6 +117,8 @@ export interface Run {
 
 export interface ScenarioStatus {
   injected: boolean
+  /** Not injected any more, but the revert is still settling in the environment (probe). */
+  settling?: boolean
   error?: string
   facts: Fact[]
   run?: Run

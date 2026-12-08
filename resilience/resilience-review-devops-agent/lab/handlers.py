@@ -195,15 +195,24 @@ def quick_revert_pitr_off() -> Dict[str, Any]:
 PITR_STATUS = {'ENABLED': 'success', 'DISABLED': 'error', 'ENABLING': 'in-progress', 'DISABLING': 'in-progress'}
 
 
+def _both_or(regions: List[str], total: int) -> str:
+    return 'both Regions' if total > 1 and len(regions) == total else ', '.join(regions)
+
+
 def probe_pitr_off() -> Dict[str, Any]:
     per_region = {r: _pitr(r) for r in _regions()}
-    off = [r for r, p in per_region.items() if p['status'] != 'ENABLED']
-    if not off:
-        value = 'On in both Regions' if len(per_region) > 1 else 'On'
-    elif len(off) == len(per_region):
-        value = 'Off in both Regions' if len(per_region) > 1 else 'Off'
+    total = len(per_region)
+    # Any Region without point-in-time recovery: the replica copies a bad write there too.
+    off = [r for r, p in per_region.items() if p['status'] in ('DISABLED', 'DISABLING')]
+    # Turned back on but not active yet (a direct rollback does not wait): the condition is
+    # going away, so the card reads Reverting and the fact says so, not a red "Off".
+    enabling = [r for r, p in per_region.items() if p['status'] == 'ENABLING']
+    if off:
+        value, status = ('Off in ' + _both_or(off, total)) if total > 1 else 'Off', 'error'
+    elif enabling:
+        value, status = ('Turning on in ' + _both_or(enabling, total)) if total > 1 else 'Turning on', 'in-progress'
     else:
-        value = 'Off in ' + ', '.join(off)
+        value, status = ('On in both Regions' if total > 1 else 'On'), 'success'
 
     def detail(p: Dict[str, Any]) -> str:
         if p['status'] == 'ENABLED' and p['earliest']:
@@ -211,10 +220,10 @@ def probe_pitr_off() -> Dict[str, Any]:
         return p['status'].lower()
 
     return {
-        # Any Region without point-in-time recovery: the replica copies a bad write there too.
-        'injected': any(p['status'] in ('DISABLED', 'DISABLING') for p in per_region.values()),
+        'injected': bool(off),
+        'settling': not off and bool(enabling),
         'facts': [
-            fact('Point-in-time recovery', value, status='error' if off else 'success', link=_table_link()),
+            fact('Point-in-time recovery', value, status=status, link=_table_link()),
             fact('By Region', items=[
                 item(r + (' (primary)' if r == REGION else ' (replica)'), status=PITR_STATUS.get(p['status'], 'warning'),
                      detail=detail(p)) for r, p in per_region.items()]),
@@ -256,13 +265,17 @@ def inject_endpoint_single_az() -> Dict[str, Any]:
     if not removed:
         raise RuntimeError('FUNCTION_SUBNET_IDS lists fewer than two subnets; nothing to remove')
     _wait(_endpoint_available, 240, 10)
-    _client('ec2').modify_vpc_endpoint(VpcEndpointId=ENDPOINT_ID, RemoveSubnetIds=[removed])
+    # The engine's inject step is retried on failure (at-least-once): a retry after a removal
+    # that already went through finds the subnet gone and must not ask EC2 to remove it again.
+    if removed in (_endpoint().get('SubnetIds') or []):
+        _client('ec2').modify_vpc_endpoint(VpcEndpointId=ENDPOINT_ID, RemoveSubnetIds=[removed])
     _wait(lambda: _endpoint_available() and removed not in (_endpoint().get('SubnetIds') or []), 300, 10)
     return {'message': f'Subnet {removed} removed from the Secrets Manager endpoint {ENDPOINT_ID}: '
                        'its network interface now sits in one AZ.'}
 
 
 def _add_missing_subnets() -> List[str]:
+    # Only the subnets the endpoint lacks: a retried revert step adds nothing twice.
     missing = _missing_subnets(_endpoint())
     if missing:
         _client('ec2').modify_vpc_endpoint(VpcEndpointId=ENDPOINT_ID, AddSubnetIds=missing)
@@ -299,13 +312,18 @@ def probe_endpoint_single_az() -> Dict[str, Any]:
     endpoint_azs = sorted({azs.get(s, s) for s in endpoint_subnets})
     covered = [az for az in function_azs if az in endpoint_azs]
     state = endpoint.get('State', 'unknown')
+    injected = len(covered) < len(function_azs)
+    percent = round(100 * len(covered) / len(function_azs)) if function_azs else 0
     return {
         # Live comparison: every AZ the function runs in must hold an interface of the endpoint.
-        'injected': len(covered) < len(function_azs),
+        'injected': injected,
+        # Every AZ is back but the endpoint is still applying the change (a direct rollback does
+        # not wait): the card reads Reverting until it is available.
+        'settling': not injected and state.lower() != 'available',
         'facts': [
-            fact('Endpoint AZs', f'{len(covered)} of {len(function_azs)}',
-                 status='success' if len(covered) == len(function_azs) else 'error',
-                 detail=', '.join(endpoint_azs) or 'none', link=_endpoint_link()),
+            fact('Endpoint AZs', f'{len(covered)} of {len(function_azs)} AZs',
+                 status='success' if not injected else 'error',
+                 progress={'percent': percent, 'text': ', '.join(endpoint_azs) or 'none'}, link=_endpoint_link()),
             fact('Endpoint state', state.capitalize(), status=ENDPOINT_STATE.get(state.lower(), 'warning'),
                  detail=f"{ENDPOINT_ID}, private DNS {'on' if endpoint.get('PrivateDnsEnabled') else 'off'}"),
             fact('Function subnets', f'{len(function_azs)} AZs', detail=', '.join(function_azs),
