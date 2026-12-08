@@ -97,7 +97,9 @@ user: the Lab cannot list them; it links to them.
   production authentication design.
 - **Lab role** (shared by the engine and the API function): `UpdateContinuousBackups` on the one
   table in its two Regions, `TagResource`/`UntagResource` on the primary table,
-  `ModifyVpcEndpoint` on the one endpoint and the function's two subnets, `DescribeSecret` on the
+  `ModifyVpcEndpoint` on the one endpoint, the function's two subnets and the endpoint's own
+  security group (in case EC2 authorizes it when a subnet is added back; unconfirmed until a live
+  deploy), `DescribeSecret` on the
   one secret (no `GetSecretValue`), read-only describes on `*`, and the DevOps Agent read-only
   data-plane calls the shared construct adds.
 - **Agent Space role**: the managed policy only. The skill's optional `lambda:GetFunction` (it

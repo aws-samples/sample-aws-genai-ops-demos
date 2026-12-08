@@ -1,5 +1,6 @@
 import Markdown, { type Components } from 'react-markdown'
 import remarkGfm from 'remark-gfm'
+import Alert from '@cloudscape-design/components/alert'
 import Badge, { BadgeProps } from '@cloudscape-design/components/badge'
 import * as tokens from '@cloudscape-design/design-tokens'
 import Box from '@cloudscape-design/components/box'
@@ -137,6 +138,9 @@ export function SkillPanel({ skill, links }: { skill: Skill; links: ReturnType<t
     ? `${AGENT_TOOLS_REPO}/tree/${ref}/${skill.kind === 'custom-agent' ? 'custom-agents' : 'skills'}/${skill.name}`
     : undefined
   const skillUrl = found && reg?.assetId ? links.skill(reg.assetId) : null
+  // Read and not found: LabPage moves this panel to the top of the page, as the prerequisite of
+  // every scenario card, so it carries a warning rather than reading like the registered panel.
+  const missing = !found && !unknown
 
   const registration = found
     ? <StatusIndicator type={REGISTRATION_STATUS[reg?.status ?? ''] ?? 'info'}>{reg?.status === 'ACTIVE' ? 'Registered, active' : `Registered, ${(reg?.status ?? '').toLowerCase()}`}</StatusIndicator>
@@ -167,6 +171,11 @@ export function SkillPanel({ skill, links }: { skill: Skill; links: ReturnType<t
       }
     >
       <SpaceBetween size="l">
+        {missing && (
+          <Alert type="warning" header={`${skill.name} is not registered in this Agent Space`}>
+            The agent answers every scenario without it, so the reviews on this page show nothing of the skill. Register it with the deploy script or the command in this panel, then refresh.
+          </Alert>
+        )}
         <KeyValuePairs
           columns={4}
           items={[
@@ -189,7 +198,7 @@ export function SkillPanel({ skill, links }: { skill: Skill; links: ReturnType<t
           <Box color="text-body-secondary" fontSize="body-s">Showcases: <strong>{skill.feature}</strong></Box>
         )}
         {referenced
-          ? (!found && !unknown && <AgentToolsInstallFields skill={skill} />)
+          ? (missing && <AgentToolsInstallFields skill={skill} />)
           : (found
             ? <ExpandableSection headerText="Skill definition (already registered)"><SpaceBetween size="l"><InlineSkillFields skill={skill} /></SpaceBetween></ExpandableSection>
             : <InlineSkillFields skill={skill} />)}
