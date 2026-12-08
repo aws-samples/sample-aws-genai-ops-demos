@@ -139,7 +139,8 @@ The script prints the cost and duration first, then:
 Options: `--recovery-region <region>`, `--project-name`, `--lab-user`, `--lab-password`
 (PowerShell: `-RecoveryRegion`, `-ProjectName`, `-LabUser`, `-LabPassword`). The script ends
 with the Lab URL, the sign-in (user `presenter`, a generated password) and the Agent Space URL.
-Re-running it is safe; pass the printed password back with `--lab-password` to keep it.
+Re-running it is safe and keeps the Lab's sign-in: the script reads the current credentials
+back from the Lab's CloudFront Function. Pass `--lab-password` / `-LabPassword` to change them.
 
 ## Run the demo
 
@@ -270,6 +271,10 @@ scenarios, asked before and after rollback). The Lab shows the month's spend.
 ```powershell
 .\destroy-all.ps1         # Windows
 ```
+
+If you deployed with `--recovery-region` and a teardown stopped after the Orders stack was
+deleted, re-run it with the same value: `./destroy-all.sh --recovery-region <region>` /
+`.\destroy-all.ps1 -RecoveryRegion <region>` (the app synthesizes every stack on each call).
 
 Removes, in order: the Lab stack, the secret replica, the Orders stack (the global table goes
 with its replica, the VPC and the endpoints with it), the run-time Lambda log groups, and the

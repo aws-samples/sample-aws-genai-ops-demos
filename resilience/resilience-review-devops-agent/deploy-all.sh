@@ -19,7 +19,7 @@
 # Portable to macOS: bash 3.2, BSD tools; needs the AWS CLI, Node.js 20+, python3, curl, git, zip.
 #
 # Usage: ./deploy-all.sh [--recovery-region <region>] [--project-name resilience-review]
-#                        [--lab-user presenter] [--lab-password <generated>] [--skill-agent-types CHAT]
+#                        [--lab-user presenter] [--lab-password <generated, then kept>] [--skill-agent-types CHAT]
 
 set -e
 cd "$(dirname "$0")"
@@ -28,6 +28,8 @@ STARTED_AT=$(date +%s)
 PROJECT_NAME="resilience-review"
 RECOVERY_REGION_OVERRIDE=""
 LAB_USER="presenter"
+LAB_USER_SET=false
+# Empty: a first deploy generates one; a re-run reuses the one the Lab already has.
 LAB_PASSWORD=""
 SKILL_NAME="resilience-review"
 # The skill is fetched from main of the Agent Tools repository, so every deploy gets its latest version.
@@ -44,7 +46,7 @@ while [ $# -gt 0 ]; do
     case $1 in
         --recovery-region) RECOVERY_REGION_OVERRIDE="$2"; shift 2 ;;
         --project-name) PROJECT_NAME="$2"; shift 2 ;;
-        --lab-user) LAB_USER="$2"; shift 2 ;;
+        --lab-user) LAB_USER="$2"; LAB_USER_SET=true; shift 2 ;;
         --lab-password) LAB_PASSWORD="$2"; shift 2 ;;
         --skill-agent-types) SKILL_AGENT_TYPES="$2"; shift 2 ;;
         -h|--help) usage; exit 0 ;;
@@ -149,19 +151,51 @@ rm -f "$SEED_OUT"
 # -----------------------------------------------------------------------------
 echo ""
 echo -e "${CYAN}[4/5] Demo Lab...${NC}"
-if [ -z "$LAB_PASSWORD" ]; then
-    LAB_PASSWORD=$(LC_ALL=C tr -dc 'abcdefghijkmnopqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789' < /dev/urandom | head -c 16)  # pragma: allowlist secret
-fi
 LAB_STACK="ResilienceReviewLab-$REGION"
+
+# A re-run keeps the presenter's credentials: they live only in the Lab's CloudFront Function
+# (base64 of user:password), so read them back from there rather than minting new ones.
+current_lab_credentials() {   # -> "user:password" on stdout, or nothing
+    local fn code_file encoded
+    fn=$(aws cloudformation describe-stacks --stack-name "$LAB_STACK" --region "$REGION" \
+        --query "Stacks[0].Outputs[?OutputKey=='BasicAuthFunctionName'].OutputValue" --output text --no-cli-pager 2>/dev/null || echo "")
+    if [ -z "$fn" ] || [ "$fn" = "None" ]; then return 0; fi
+    code_file=$(mktemp "${TMPDIR:-/tmp}/rr-edge.XXXXXX")
+    if aws cloudfront get-function --name "$fn" --stage LIVE --no-cli-pager "$code_file" > /dev/null 2>&1; then
+        encoded=$(sed -n 's/.*var expected = "Basic \([A-Za-z0-9+\/=]*\)";.*/\1/p' "$code_file" | head -n 1)
+    fi
+    rm -f "$code_file"
+    if [ -n "$encoded" ]; then
+        python3 -c 'import base64, sys; print(base64.b64decode(sys.argv[1]).decode())' "$encoded" 2>/dev/null || true
+    fi
+}
+if [ -z "$LAB_PASSWORD" ]; then
+    if aws cloudformation describe-stacks --stack-name "$LAB_STACK" --region "$REGION" --no-cli-pager > /dev/null 2>&1; then
+        CURRENT_CREDENTIALS=$(current_lab_credentials)
+        case "$CURRENT_CREDENTIALS" in
+            *:?*)
+                LAB_PASSWORD="${CURRENT_CREDENTIALS#*:}"
+                if [ "$LAB_USER_SET" != true ]; then LAB_USER="${CURRENT_CREDENTIALS%%:*}"; fi
+                echo "  Keeping the Lab's current credentials (read from its CloudFront Function)."
+                ;;
+            *)
+                echo -e "${RED}  ERROR: $LAB_STACK exists, but its current password could not be read back.${NC}"
+                echo -e "${RED}         Re-run with --lab-password <current password> to keep it, or with a new one to change it.${NC}"
+                exit 1
+                ;;
+        esac
+    else
+        LAB_PASSWORD=$(LC_ALL=C tr -dc 'abcdefghijkmnopqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789' < /dev/urandom | head -c 16)  # pragma: allowlist secret
+    fi
+fi
 ../../shared/scripts/deploy-cdk.sh --cdk-directory cdk --stack-name "$LAB_STACK" --skip-bootstrap "${CONTEXT[@]}" \
     --cdk-context "labUser=$LAB_USER" --cdk-context "labPassword=$LAB_PASSWORD"
 LAB_URL=$(stack_output "$LAB_STACK" LabUrl)
 SITE_BUCKET=$(stack_output "$LAB_STACK" SiteBucketName)
 DISTRIBUTION_ID=$(stack_output "$LAB_STACK" DistributionId)
-# Shown now, not only in the summary: if a later step fails, a re-run needs this password
-# (pass it with --lab-password, or a new one is generated and the Lab stack is redeployed).
+# Shown now, not only in the summary, in case a later step fails. A re-run keeps them.
 echo -e "${GREEN}  Lab: $LAB_URL   user $LAB_USER   password $LAB_PASSWORD${NC}"
-echo -e "${YELLOW}  If a later step fails, re-run with --lab-password '$LAB_PASSWORD' to keep these credentials.${NC}"
+echo -e "${YELLOW}  A re-run keeps these credentials; pass --lab-password to change them.${NC}"
 
 # The gate before the content: an anonymous request to the site and to the API must be refused
 # by the Basic Auth function (401 with WWW-Authenticate). Anything else stops the deploy here.

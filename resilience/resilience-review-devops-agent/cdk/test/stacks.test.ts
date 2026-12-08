@@ -7,6 +7,7 @@
  * and a Lab site that denies everything without a password.
  */
 import * as cdk from 'aws-cdk-lib';
+import { execFileSync } from 'child_process';
 import * as fs from 'fs';
 import * as path from 'path';
 import { Match, Template } from 'aws-cdk-lib/assertions';
@@ -303,7 +304,37 @@ describe('resilience review stacks', () => {
     });
   });
 
-  test('the Lab exports the edge function name deploy-all reads the current credentials from', () => {
+  test('the Lab exports the edge function name, and both deploy scripts read the credentials back from its code', () => {
     labTemplate.hasOutput('BasicAuthFunctionName', {});
+    const [fn] = Object.values(labTemplate.findResources('AWS::CloudFront::Function'));
+    const code = String(fn.Properties.FunctionCode);
+    const script = (name: string) => fs.readFileSync(path.join(__dirname, '..', '..', name), 'utf-8');
+    // PowerShell: the regex deploy-all.ps1 applies to the downloaded function code.
+    const ps = script('deploy-all.ps1');
+    expect(ps).toContain('BasicAuthFunctionName');
+    const psPattern = /\[regex\]::Match\(\(Get-Content -Raw \$codeFile\), '([^']+)'\)/.exec(ps)![1];
+    const psMatch = new RegExp(psPattern).exec(code)!;
+    expect(Buffer.from(psMatch[1], 'base64').toString()).toBe('presenter:s3cret');
+    // Bash: the sed script deploy-all.sh runs (BSD and GNU sed both run it).
+    const sh = script('deploy-all.sh');
+    expect(sh).toContain('BasicAuthFunctionName');
+    const sedScript = /sed -n '([^']+)' "\$code_file"/.exec(sh)![1];
+    if (process.platform !== 'win32') {
+      const encoded = execFileSync('sed', ['-n', sedScript], { input: code }).toString().trim();
+      expect(Buffer.from(encoded, 'base64').toString()).toBe('presenter:s3cret');
+      const denyAll = Object.values(Template.fromStack(synth('').lab).findResources('AWS::CloudFront::Function'))[0];
+      expect(execFileSync('sed', ['-n', sedScript], { input: String(denyAll.Properties.FunctionCode) }).toString().trim()).toBe('');
+    }
+  });
+
+  test('the destroy scripts take the recovery Region for a re-run after the orders stack is gone', () => {
+    const sh = fs.readFileSync(path.join(__dirname, '..', '..', 'destroy-all.sh'), 'utf-8');
+    expect(sh).toContain('--recovery-region) RECOVERY_REGION_OVERRIDE="$2"');
+    expect(sh).toContain('RECOVERY_REGION="$RECOVERY_REGION_OVERRIDE"');
+    const ps = fs.readFileSync(path.join(__dirname, '..', '..', 'destroy-all.ps1'), 'utf-8');
+    expect(ps).toContain('[string]$RecoveryRegion = ""');
+    // PowerShell variable names are case-insensitive: the deployed value needs its own name.
+    expect(ps).not.toMatch(/\$recoveryRegion\s*=\s*Get-StackOutputOrEmpty/);
+    expect(ps).toContain('$context += "recoveryRegion=$deployedRecoveryRegion"');
   });
 });

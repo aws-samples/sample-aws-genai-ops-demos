@@ -8,16 +8,22 @@
 #
 # Portable to macOS: bash 3.2, BSD tools.
 #
-# Usage: ./destroy-all.sh [--project-name resilience-review]
+# Usage: ./destroy-all.sh [--recovery-region <region>] [--project-name resilience-review]
+#
+# --recovery-region: only needed when the deploy used --recovery-region AND the orders stack is
+# already gone (a re-run after a partial teardown). The app synthesizes every stack on each
+# call, and for a primary Region with no default recovery Region the synth needs the value.
 
 set -e
 cd "$(dirname "$0")"
 
 PROJECT_NAME="resilience-review"
+RECOVERY_REGION_OVERRIDE=""
 while [ $# -gt 0 ]; do
     case $1 in
+        --recovery-region) RECOVERY_REGION_OVERRIDE="$2"; shift 2 ;;
         --project-name) PROJECT_NAME="$2"; shift 2 ;;
-        *) echo "Unknown option: $1"; echo "Usage: $0 [--project-name <name>]"; exit 1 ;;
+        *) echo "Unknown option: $1"; echo "Usage: $0 [--recovery-region <region>] [--project-name <name>]"; exit 1 ;;
     esac
 done
 
@@ -40,8 +46,14 @@ stack_output_or_empty() {   # stack key
 }
 
 # The recovery Region the workload was deployed with (an override may have chosen it): the
-# app synthesizes with it, and the secret replica lives there.
+# app synthesizes with it, and the secret replica lives there. The orders stack's output wins;
+# --recovery-region is the fallback once that stack is gone.
 RECOVERY_REGION=$(stack_output_or_empty "$ORDERS_STACK" RecoveryRegion)
+if [ -z "$RECOVERY_REGION" ]; then
+    RECOVERY_REGION="$RECOVERY_REGION_OVERRIDE"
+elif [ -n "$RECOVERY_REGION_OVERRIDE" ] && [ "$RECOVERY_REGION_OVERRIDE" != "$RECOVERY_REGION" ]; then
+    echo -e "${YELLOW}  $ORDERS_STACK was deployed with recovery Region $RECOVERY_REGION: using it, not --recovery-region $RECOVERY_REGION_OVERRIDE.${NC}"
+fi
 SECRET_ARN=$(stack_output_or_empty "$ORDERS_STACK" SecretArn)
 CONTEXT=(--cdk-context "projectName=$PROJECT_NAME" --cdk-context "devOpsAgentRegion=$AGENT_REGION")
 if [ -n "$RECOVERY_REGION" ]; then CONTEXT+=(--cdk-context "recoveryRegion=$RECOVERY_REGION"); fi

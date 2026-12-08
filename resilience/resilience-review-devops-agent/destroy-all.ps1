@@ -5,6 +5,10 @@
 # Agent Space in its own region (the registered skill goes with it).
 
 param(
+    # Only needed when the deploy used -RecoveryRegion AND the orders stack is already gone (a
+    # re-run after a partial teardown): the app synthesizes every stack on each call, and for a
+    # primary Region with no default recovery Region the synth needs the value.
+    [string]$RecoveryRegion = "",
     [string]$ProjectName = "resilience-review"
 )
 
@@ -29,14 +33,21 @@ function Get-StackOutputOrEmpty([string]$StackName, [string]$Key) {
 }
 
 # The recovery Region the workload was deployed with: the app synthesizes with it, and the
-# secret replica lives there.
-$recoveryRegion = Get-StackOutputOrEmpty $ordersStack "RecoveryRegion"
+# secret replica lives there. The orders stack's output wins; -RecoveryRegion is the fallback
+# once that stack is gone.
+# (PowerShell names are case-insensitive: $recoveryRegion would be the parameter itself.)
+$deployedRecoveryRegion = Get-StackOutputOrEmpty $ordersStack "RecoveryRegion"
+if (-not $deployedRecoveryRegion) {
+    $deployedRecoveryRegion = $RecoveryRegion
+} elseif ($RecoveryRegion -and $RecoveryRegion -ne $deployedRecoveryRegion) {
+    Write-Host "  $ordersStack was deployed with recovery Region ${deployedRecoveryRegion}: using it, not -RecoveryRegion $RecoveryRegion." -ForegroundColor Yellow
+}
 $secretArn = Get-StackOutputOrEmpty $ordersStack "SecretArn"
 $context = @("projectName=$ProjectName", "devOpsAgentRegion=$agentRegion")
-if ($recoveryRegion) { $context += "recoveryRegion=$recoveryRegion" }
+if ($deployedRecoveryRegion) { $context += "recoveryRegion=$deployedRecoveryRegion" }
 
 Write-Host ""
-Write-Host "Destroying the resilience review demo in $region (recovery Region $recoveryRegion, Agent Space in $agentRegion)..." -ForegroundColor Yellow
+Write-Host "Destroying the resilience review demo in $region (recovery Region $deployedRecoveryRegion, Agent Space in $agentRegion)..." -ForegroundColor Yellow
 Write-Host "  The orders table is deleted in both Regions with its point-in-time recovery history; about 15 minutes."
 
 Write-Host ""
@@ -44,7 +55,7 @@ Write-Host "Removing $labStack..." -ForegroundColor Cyan
 & "..\..\shared\scripts\deploy-cdk.ps1" -CdkDirectory "cdk" -StackName $labStack -DestroyStack -SkipBootstrap -CdkContext $context
 if ($LASTEXITCODE -ne 0) { exit 1 }
 
-if ($secretArn -and $recoveryRegion) {
+if ($secretArn -and $deployedRecoveryRegion) {
     $ErrorActionPreference = "Continue"
     $replicas = aws secretsmanager describe-secret --secret-id $secretArn --region $region `
         --query "ReplicationStatus[].Region" --output text --no-cli-pager 2>$null

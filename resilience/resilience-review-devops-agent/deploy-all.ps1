@@ -18,7 +18,7 @@ param(
     [string]$RecoveryRegion = "",
     [string]$ProjectName = "resilience-review",
     [string]$LabUser = "presenter",
-    # Generated (and printed at the end) when empty.
+    # Empty: a first deploy generates one (printed at the end); a re-run reuses the Lab's current one.
     [string]$LabPassword = "",
     # The one agent type the skill declares. If the Agent Space rejects it, the skill README says
     # to choose All agents: re-run with -SkillAgentTypes GENERIC.
@@ -134,23 +134,58 @@ Write-Host "  $seedResult" -ForegroundColor Green
 # -----------------------------------------------------------------------------
 Write-Host ""
 Write-Host "[4/5] Demo Lab..." -ForegroundColor Cyan
-if (-not $LabPassword) {
-    $alphabet = "abcdefghijkmnopqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789"  # pragma: allowlist secret
-    $bytes = New-Object byte[] 16
-    [System.Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($bytes)
-    $LabPassword = -join ($bytes | ForEach-Object { $alphabet[$_ % $alphabet.Length] })
-}
 $labStack = "ResilienceReviewLab-$region"
+
+# A re-run keeps the presenter's credentials: they live only in the Lab's CloudFront Function
+# (base64 of user:password), so read them back from there rather than minting new ones.
+function Get-CurrentLabCredentials {
+    $ErrorActionPreference = "Continue"
+    $fn = aws cloudformation describe-stacks --stack-name $labStack --region $region `
+        --query "Stacks[0].Outputs[?OutputKey=='BasicAuthFunctionName'].OutputValue" --output text --no-cli-pager 2>$null
+    if ($LASTEXITCODE -ne 0 -or -not $fn -or $fn -eq "None") { return "" }
+    $codeFile = [System.IO.Path]::GetTempFileName()
+    try {
+        aws cloudfront get-function --name $fn --stage LIVE --no-cli-pager $codeFile 2>$null | Out-Null
+        if ($LASTEXITCODE -ne 0) { return "" }
+        $m = [regex]::Match((Get-Content -Raw $codeFile), 'var expected = "Basic ([A-Za-z0-9+/=]+)";')
+        if (-not $m.Success) { return "" }
+        return [System.Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($m.Groups[1].Value))
+    } finally {
+        Remove-Item $codeFile -Force -ErrorAction SilentlyContinue
+    }
+}
+if (-not $LabPassword) {
+    $ErrorActionPreference = "Continue"
+    aws cloudformation describe-stacks --stack-name $labStack --region $region --no-cli-pager 2>$null | Out-Null
+    $labExists = ($LASTEXITCODE -eq 0)
+    $ErrorActionPreference = "Stop"
+    if ($labExists) {
+        $current = Get-CurrentLabCredentials
+        $sep = if ($current) { $current.IndexOf(":") } else { -1 }
+        if ($sep -lt 1 -or $sep -eq $current.Length - 1) {
+            Write-Host "  ERROR: $labStack exists, but its current password could not be read back." -ForegroundColor Red
+            Write-Host "         Re-run with -LabPassword <current password> to keep it, or with a new one to change it." -ForegroundColor Red
+            exit 1
+        }
+        $LabPassword = $current.Substring($sep + 1)
+        if (-not $PSBoundParameters.ContainsKey("LabUser")) { $LabUser = $current.Substring(0, $sep) }
+        Write-Host "  Keeping the Lab's current credentials (read from its CloudFront Function)."
+    } else {
+        $alphabet = "abcdefghijkmnopqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789"  # pragma: allowlist secret
+        $bytes = New-Object byte[] 16
+        [System.Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($bytes)
+        $LabPassword = -join ($bytes | ForEach-Object { $alphabet[$_ % $alphabet.Length] })
+    }
+}
 & "..\..\shared\scripts\deploy-cdk.ps1" -CdkDirectory "cdk" -StackName $labStack -SkipBootstrap `
     -CdkContext ($context + @("labUser=$LabUser", "labPassword=$LabPassword"))
 if ($LASTEXITCODE -ne 0) { exit 1 }
 $labUrl = Get-StackOutput $labStack "LabUrl"
 $siteBucket = Get-StackOutput $labStack "SiteBucketName"
 $distributionId = Get-StackOutput $labStack "DistributionId"
-# Shown now, not only in the summary: if a later step fails, a re-run needs this password
-# (pass it with -LabPassword, or a new one is generated and the Lab stack is redeployed).
+# Shown now, not only in the summary, in case a later step fails. A re-run keeps them.
 Write-Host "  Lab: $labUrl   user $LabUser   password $LabPassword" -ForegroundColor Green
-Write-Host "  If a later step fails, re-run with -LabPassword '$LabPassword' to keep these credentials." -ForegroundColor Yellow
+Write-Host "  A re-run keeps these credentials; pass -LabPassword to change them." -ForegroundColor Yellow
 
 # The gate before the content: an anonymous request to the site and to the API must be refused
 # by the Basic Auth function (401 with WWW-Authenticate). Anything else stops the deploy here.
