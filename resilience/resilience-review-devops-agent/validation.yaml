@@ -12,7 +12,7 @@ notes: >
   Deploy took 14 minutes (measured 2026-12-08): the Orders stack creates a DynamoDB
   global table replica and a Secrets Manager replica in the recovery Region (eu-west-1, derived
   from eu-central-1 in cdk/lib/recovery-region.ts) from the primary stack, so eu-west-1 needs no
-  CDK bootstrap but must be enabled in the account. Needs AWS DevOps Agent available in the
+  CDK bootstrap but must be enabled in the account. Needs AWS Ops Agent available in the
   region (or DEVOPS_AGENT_REGION set to one where it is) and AWS CLI 2.34.64+ for the skill
   registration. The functional check (inject, ask in Chat, read the review) needs a person in
   the operator app: deploy/destroy is the signal. destroy-all.sh removes the Lab, the secret

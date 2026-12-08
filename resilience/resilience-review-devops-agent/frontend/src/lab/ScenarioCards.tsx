@@ -178,7 +178,7 @@ export default function ScenarioCards({ scenarios, statuses, links, busy, acting
                   <KeyValuePairs
                     columns={2}
                     items={[
-                      { label: 'DevOps Agent capability shown', value: item.demonstrates.check },
+                      { label: 'AWS Ops Agent capability shown', value: item.demonstrates.check },
                       ...(item.demonstrates.withCapability ? [{ label: 'What the agent should conclude', value: item.demonstrates.withCapability }] : []),
                     ]}
                   />
@@ -266,7 +266,7 @@ export default function ScenarioCards({ scenarios, statuses, links, busy, acting
                     <div>
                       <Box variant="h4">Demo flow</Box>
                       <TextContent><ol>{(item.demoFlow ?? []).map((t, i) => <li key={i}>{t}</li>)}</ol></TextContent>
-                      {links.devOpsAgent && <Link external href={links.devOpsAgent}>DevOps Agent console</Link>}
+                      {links.devOpsAgent && <Link external href={links.devOpsAgent}>AWS Ops Agent console</Link>}
                     </div>
                   </ColumnLayout>
                   {item.talkTrack && (

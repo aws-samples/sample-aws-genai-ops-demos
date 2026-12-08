@@ -1,7 +1,7 @@
 #!/bin/bash
-# Resilience review with AWS DevOps Agent: one-command deployment.
+# Resilience review with AWS Ops Agent: one-command deployment.
 #
-#   1. Agent Space (AWS DevOps Agent), in the Agent Space region
+#   1. Agent Space (AWS Ops Agent), in the Agent Space region
 #   2. Orders workload: HTTP API -> Lambda in two AZs -> DynamoDB global table (replica in the
 #      recovery Region) and a replicated secret, VPC endpoints, no NAT. Both replicas are created
 #      from the primary Region: the recovery Region needs no CDK bootstrap.
@@ -58,7 +58,7 @@ CYAN='\033[0;36m'; GREEN='\033[0;32m'; YELLOW='\033[1;33m'; RED='\033[0;31m'; NC
 
 echo ""
 echo -e "${CYAN}========================================================================${NC}"
-echo -e "${CYAN}  Resilience review with AWS DevOps Agent${NC}"
+echo -e "${CYAN}  Resilience review with AWS Ops Agent${NC}"
 echo -e "${CYAN}========================================================================${NC}"
 echo "  What this deploys:  an Agent Space, a small serverless orders API (HTTP API, Lambda in"
 echo "                      two AZs, DynamoDB global table and a secret, both replicated to a"
@@ -67,12 +67,12 @@ echo "  Time to deploy:     about 15 minutes (14 measured on 2026-12-08), most o
 echo "                      the orders workload (the replicas) and the Lab (CloudFront)."
 echo -e "${YELLOW}  Running cost:       about \$0.65 per day while deployed (Secrets Manager interface${NC}"
 echo -e "${YELLOW}                      endpoint in 2 AZs ~\$0.58, secret + replica, DynamoDB on demand,${NC}"
-echo -e "${YELLOW}                      Lambda, CloudFront < \$0.10) plus AWS DevOps Agent time at list price${NC}"
+echo -e "${YELLOW}                      Lambda, CloudFront < \$0.10) plus AWS Ops Agent time at list price${NC}"
 echo -e "${YELLOW}                      (about \$1-2.25 per review). Tear down with ./destroy-all.sh.${NC}"
 echo ""
 
 # -----------------------------------------------------------------------------
-# Prerequisites (shared): tooling, credentials, region, DevOps Agent availability
+# Prerequisites (shared): tooling, credentials, region, AWS Ops Agent availability
 # -----------------------------------------------------------------------------
 source ../../shared/scripts/check-prerequisites.sh --required-service devops-agent --min-aws-cli-version 2.34.64 --require-cdk --min-node-version 20
 REGION="$AWS_REGION"

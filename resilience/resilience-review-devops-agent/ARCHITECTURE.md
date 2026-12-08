@@ -100,7 +100,7 @@ user: the Lab cannot list them; it links to them.
   `ModifyVpcEndpoint` on the one endpoint, the function's two subnets and the endpoint's own
   security group (in case EC2 authorizes it when a subnet is added back; unconfirmed until a live
   deploy), `DescribeSecret` on the
-  one secret (no `GetSecretValue`), read-only describes on `*`, and the DevOps Agent read-only
+  one secret (no `GetSecretValue`), read-only describes on `*`, and the AWS Ops Agent read-only
   data-plane calls the shared construct adds.
 - **Agent Space role**: the managed policy only. The skill's optional `lambda:GetFunction` (it
   returns a code download link) and `drs:DescribeSourceServers` are not granted.

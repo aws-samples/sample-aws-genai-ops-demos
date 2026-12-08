@@ -1,7 +1,7 @@
 {
   "name": "resilience-review-cdk",
   "version": "1.0.0",
-  "description": "CDK infrastructure for the resilience review demo (AWS DevOps Agent)",
+  "description": "CDK infrastructure for the resilience review demo (AWS Ops Agent)",
   "private": true,
   "scripts": {
     "build": "tsc --noEmit",

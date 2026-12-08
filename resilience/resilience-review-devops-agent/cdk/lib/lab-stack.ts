@@ -178,7 +178,7 @@ function handler(event) {
     return {
       statusCode: 401,
       statusDescription: 'Unauthorized',
-      headers: { 'www-authenticate': { value: 'Basic realm="AWS DevOps Agent Demo Lab"' } },
+      headers: { 'www-authenticate': { value: 'Basic realm="AWS Ops Agent Demo Lab"' } },
     };
   }
   // State-changing Lab calls must come from the Lab's own fetch: a cross-site HTML form cannot

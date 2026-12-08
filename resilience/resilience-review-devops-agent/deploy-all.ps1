@@ -1,6 +1,6 @@
-# Resilience review with AWS DevOps Agent: one-command deployment (PowerShell).
+# Resilience review with AWS Ops Agent: one-command deployment (PowerShell).
 #
-#   1. Agent Space (AWS DevOps Agent), in the Agent Space region
+#   1. Agent Space (AWS Ops Agent), in the Agent Space region
 #   2. Orders workload: HTTP API -> Lambda in two AZs -> DynamoDB global table (replica in the
 #      recovery Region) and a replicated secret, VPC endpoints, no NAT. Both replicas are created
 #      from the primary Region: the recovery Region needs no CDK bootstrap.
@@ -41,7 +41,7 @@ $seedOrders = 2000
 
 Write-Host ""
 Write-Host "========================================================================" -ForegroundColor Cyan
-Write-Host "  Resilience review with AWS DevOps Agent" -ForegroundColor Cyan
+Write-Host "  Resilience review with AWS Ops Agent" -ForegroundColor Cyan
 Write-Host "========================================================================" -ForegroundColor Cyan
 Write-Host "  What this deploys:  an Agent Space, a small serverless orders API (HTTP API, Lambda in"
 Write-Host "                      two AZs, DynamoDB global table and a secret, both replicated to a"
@@ -50,12 +50,12 @@ Write-Host "  Time to deploy:     about 15 minutes (14 measured on 2026-12-08), 
 Write-Host "                      the orders workload (the replicas) and the Lab (CloudFront)."
 Write-Host "  Running cost:       about `$0.65 per day while deployed (Secrets Manager interface" -ForegroundColor Yellow
 Write-Host "                      endpoint in 2 AZs ~`$0.58, secret + replica, DynamoDB on demand," -ForegroundColor Yellow
-Write-Host "                      Lambda, CloudFront < `$0.10) plus AWS DevOps Agent time at list price" -ForegroundColor Yellow
+Write-Host "                      Lambda, CloudFront < `$0.10) plus AWS Ops Agent time at list price" -ForegroundColor Yellow
 Write-Host "                      (about `$1-2.25 per review). Tear down with .\destroy-all.ps1." -ForegroundColor Yellow
 Write-Host ""
 
 # -----------------------------------------------------------------------------
-# Prerequisites (shared): tooling, credentials, region, DevOps Agent availability
+# Prerequisites (shared): tooling, credentials, region, AWS Ops Agent availability
 # -----------------------------------------------------------------------------
 & "..\..\shared\scripts\check-prerequisites.ps1" -RequiredService "devops-agent" -MinAwsCliVersion "2.34.64" -RequireCDK -MinNodeVersion "20"
 if ($LASTEXITCODE -ne 0) { exit 1 }

@@ -3,7 +3,7 @@ import { Construct } from 'constructs';
 import { DevOpsAgentSpace } from '../../../../shared/devops-agent/agent-space/cdk/agent-space';
 
 /**
- * The AWS DevOps Agent Agent Space of the demo: the shared construct (roles, operator app, AWS
+ * The AWS Ops Agent Agent Space of the demo: the shared construct (roles, operator app, AWS
  * monitor association) plus the outputs deploy-all reads and passes to the Lab as --context.
  *
  * Chat only: the skill declares one agent type (CHAT), nothing starts an investigation, so the
@@ -28,8 +28,8 @@ export class AgentSpaceStack extends cdk.Stack {
       enableWebhook: false,
     });
 
-    new cdk.CfnOutput(this, 'AgentSpaceId', { value: space.agentSpaceId, description: 'DevOps Agent Agent Space ID' });
-    new cdk.CfnOutput(this, 'AgentSpaceArn', { value: space.agentSpaceArn, description: 'DevOps Agent Agent Space ARN' });
+    new cdk.CfnOutput(this, 'AgentSpaceId', { value: space.agentSpaceId, description: 'AWS Ops Agent Agent Space ID' });
+    new cdk.CfnOutput(this, 'AgentSpaceArn', { value: space.agentSpaceArn, description: 'AWS Ops Agent Agent Space ARN' });
     new cdk.CfnOutput(this, 'OperatorRoleArn', { value: space.operatorRole.roleArn, description: 'Operator app (web console) role' });
   }
 }

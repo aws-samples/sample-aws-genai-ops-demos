@@ -37,7 +37,7 @@ export function AgentMarkdown({ children }: { children: string }) {
 }
 
 // ---------------------------------------------------------------------------
-// Skill: the presenter creates it by copy-paste in the DevOps Agent console
+// Skill: its registration state in the Agent Space (registered by the deploy script)
 // ---------------------------------------------------------------------------
 
 const AGENT_TOOLS_REPO = 'https://github.com/aws/tools-for-devops-agent'
@@ -264,7 +264,7 @@ export function TasksPanel({ tasks, links, loading }: { tasks: AgentTask[]; link
           variant="h2"
           counter={`(${tasks.length})`}
           // Chats are per-user executions, not backlog tasks: the Lab cannot list them, the operator app does.
-          description="What the DevOps Agent has done in this Agent Space, from its backlog: investigations, evaluations and system learning. Chats are per user and live in the operator app."
+          description="What AWS Ops Agent has done in this Agent Space, from its backlog: investigations, evaluations and system learning. Chats are per user and live in the operator app."
           actions={links.chat && <Button href={links.chat} iconAlign="right" iconName="external" target="_blank">Your chats in the operator app</Button>}
         >
           Agent tasks

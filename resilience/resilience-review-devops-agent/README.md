@@ -1,9 +1,9 @@
-# Resilience Review with AWS DevOps Agent
+# Resilience Review with AWS Ops Agent
 
 Most teams that ask "how do we survive a disaster?" have a replica somewhere and call it DR.
 This demo stands up a small serverless orders API whose data and secret are already
 replicated to a second Region, opens one resilience gap at a time on demand, and lets AWS
-DevOps Agent review the workload in Chat with the
+Ops Agent (formerly AWS DevOps Agent) review the workload in Chat with the
 [`resilience-review`](https://github.com/aws/tools-for-devops-agent/tree/main/skills/resilience-review)
 skill from the Agent Tools repository loaded. The skill separates the four failure scenarios
 (single node, Availability Zone, Region, bad data), says where the workload stands for each,
@@ -21,7 +21,7 @@ recovery works.
 | **Lab** | Inject, watch, roll back from a CloudFront-hosted control room; every injection auto-reverts after 15 minutes |
 | **Deploy time** | About 15 minutes (14 minutes measured once, on 2026-12-08) |
 | **Running cost** | About $0.65 per day plus agent time (see [Cost](#cost)) |
-| **Region** | Built for `eu-central-1`, recovery Region `eu-west-1`. Any Region where AWS DevOps Agent is available works; the recovery Region is derived from it |
+| **Region** | Built for `eu-central-1`, recovery Region `eu-west-1`. Any Region where AWS Ops Agent is available works; the recovery Region is derived from it |
 | **Tracking tag** | `(uksb-do9bhieqqh)(tag:resilience-review-devops-agent,resilience)` on the Orders stack only |
 
 ## Interactive Demo
@@ -93,7 +93,7 @@ ResilienceReviewOrders-<region>                                                 
   HTTP API (IAM) ─► Lambda (2 AZs, isolated subnets) ─► DynamoDB gateway endpoint ─► global table ──► replica (recovery Region)
                                                      └► Secrets Manager endpoint (2 AZs) ─► secret ──► replica (recovery Region)
 
-AWS DevOps Agent (Agent Space, Chat) ── reads the stack read-only ─► the review in the chat
+AWS Ops Agent (Agent Space, Chat) ── reads the stack read-only ─► the review in the chat
 ```
 
 Details, data flows and the security model: [ARCHITECTURE.md](ARCHITECTURE.md).
@@ -101,10 +101,10 @@ Details, data flows and the security model: [ARCHITECTURE.md](ARCHITECTURE.md).
 ## Prerequisites
 
 - An AWS account with administrator access, in a Region where
-  [AWS DevOps Agent is available](https://docs.aws.amazon.com/devopsagent/latest/userguide/about-aws-devops-agent-supported-regions.html)
+  [AWS Ops Agent is available](https://docs.aws.amazon.com/devopsagent/latest/userguide/about-aws-devops-agent-supported-regions.html)
   (set `DEVOPS_AGENT_REGION` to host the Agent Space elsewhere). The recovery Region must be
   enabled in the account (the defaults are Regions enabled by default)
-- AWS CLI 2.34.64+ (the DevOps Agent Asset API the skill registration uses), Node.js 20+,
+- AWS CLI 2.34.64+ (the AWS Ops Agent Asset API the skill registration uses), Node.js 20+,
   Python 3.12+ with pip (the Lab bundle is pip-installed at synth time; Docker or Finch is only
   needed if that fails), Git, `zip`, `curl`
 - One free VPC under the VPCs-per-Region quota: the Orders stack creates its own VPC
@@ -182,6 +182,10 @@ impact are on each card (**Walkthrough**).
   Run each scenario once on your deployment and compare the report with the card. Treat "the
   agent found no problem" on an injected scenario as a failed run (did the inject land, did it
   revert early), not as a pass.
+- The `withoutCapability` statements (the "Without the skill" column) are predictions, not
+  observed on this demo: no ask ran without the skill. The point-in-time recovery and tag
+  ones come from the skill's own with/without evaluations; the endpoint one has no evaluation
+  behind it.
 - Run one scenario at a time. The Lab refuses a second inject while one is active.
 - A redeploy is not a rollback. When the template did not change, CloudFormation leaves the
   endpoint subnets, point-in-time recovery and the tags as the Lab set them. Roll back in the
@@ -191,8 +195,9 @@ impact are on each card (**Walkthrough**).
 - Effects of sharing an account with other workloads, seen on 2026-12-08:
   - The demo's own Lab stack (`ResilienceReviewLab-<region>`) imports the Orders stack's
     exports, so the report may list it as a dependency of the workload or as a possible member.
-  - Other workloads in the account can show up, for example another team's AWS Backup plan with
-    a copy rule to the recovery Region. The demo's stacks have no backup plan.
+  - The agent can list other resources in the account that carry the same tags as the demo's
+    (in testing it named another workload's AWS Backup plan as a possible member). That comes
+    from the account, not the demo: the demo's stacks have no backup plan.
   - DynamoDB updates the table's `ItemCount` about every 6 hours, so a fresh deploy can read
     as an empty table ("0 items") although about 2,000 orders are seeded.
 - Try after the scenarios: paste the column headers of a resilience scoping sheet and ask the
@@ -205,7 +210,7 @@ mechanism ([`shared/devops-agent/README.md`](../../shared/devops-agent/README.md
 injection is one Lambda durable function execution (inject → wait for a rollback → revert);
 "is it injected" is read from the live workload (point-in-time recovery in both Regions, the
 endpoint's subnets, the table's tags), never from a stored flag; one scenario runs at a time
-(a second inject gets HTTP 409); the agent's tasks and spend come from the DevOps Agent data
+(a second inject gets HTTP 409); the agent's tasks and spend come from the AWS Ops Agent data
 plane. Chats are per user and do not appear under **Agent tasks**.
 
 Authentication is HTTP Basic at the CloudFront edge (a CloudFront Function checks every
@@ -221,7 +226,7 @@ Deploy from a full clone; the demo uses these files as is.
 
 | File | Used by | For |
 |---|---|---|
-| `shared/scripts/check-prerequisites.ps1` / `.sh` | `deploy-all.*`, `destroy-all.*` | Tooling, credentials, region, DevOps Agent availability |
+| `shared/scripts/check-prerequisites.ps1` / `.sh` | `deploy-all.*`, `destroy-all.*` | Tooling, credentials, region, AWS Ops Agent availability |
 | `shared/scripts/deploy-cdk.ps1` / `.sh` | `deploy-all.*`, `destroy-all.*` | CDK bootstrap, dependencies, one stack per call |
 | `shared/devops-agent/agent-tools/deploy-skill.ps1` / `.sh` | `deploy-all.*` | Fetches the skill from `main`, builds the zip, registers it (Asset API) |
 | `shared/devops-agent/agent-space/cdk/agent-space.ts` | `cdk/lib/agent-space-stack.ts` | `DevOpsAgentSpace`: roles, Agent Space, operator app, AWS association (webhook off) |
@@ -268,7 +273,7 @@ aws-durable-execution-sdk-python aws-durable-execution-sdk-python-testing && pyt
 | Lambda, HTTP API, S3, CloudFront, Lab engine (idle) | under $0.05 |
 | **Total infrastructure** | **about $0.65 (about $20 per month)** |
 
-AWS DevOps Agent time is billed per agent-second ($0.0083 list). A review with the skill took
+AWS Ops Agent time is billed per agent-second ($0.0083 list). A review with the skill took
 112 to 267 seconds on this demo (2026-12-08): about $1 to $2.25 per ask, $6 to $13 for a full
 run (three scenarios, asked before and after rollback). The Lab shows the month's spend.
 

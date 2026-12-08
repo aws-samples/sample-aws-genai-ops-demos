@@ -7,7 +7,7 @@ Routes
   GET    /admin/status                     per scenario: injected?, live facts (probe), current/last run
   POST   /admin/scenarios/{id}/inject      start one engine execution (409 while one is running)
   DELETE /admin/scenarios/{id}/inject      resolve the run's callback so the engine reverts now
-  GET    /admin/usage                      DevOps Agent account usage
+  GET    /admin/usage                      AWS Ops Agent account usage
   GET    /admin/tasks                      recent tasks of the Agent Space
 
 State lives in two places only, neither of them a database:

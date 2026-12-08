@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Resilience review with AWS DevOps Agent: three stacks.
+ * Resilience review with AWS Ops Agent: three stacks.
  *
  *   ResilienceReviewAgentSpace-<agent-region>   the Agent Space (shared construct), deployed
  *                                               first; its id feeds the Lab as --context
@@ -37,14 +37,14 @@ const labPassword: string = app.node.tryGetContext('labPassword') ?? '';
 new AgentSpaceStack(app, `ResilienceReviewAgentSpace-${devOpsAgentRegion}`, {
   env: { region: devOpsAgentRegion },
   projectName,
-  description: 'Resilience review demo: AWS DevOps Agent Agent Space, roles, operator app',
+  description: 'Resilience review demo: AWS Ops Agent Agent Space, roles, operator app',
 });
 
 const orders = new OrdersStack(app, `ResilienceReviewOrders-${region}`, {
   env,
   projectName,
   recoveryRegion,
-  description: 'Resilience review with AWS DevOps Agent: orders API workload (uksb-do9bhieqqh)(tag:resilience-review-devops-agent,resilience)',
+  description: 'Resilience review with AWS Ops Agent: orders API workload (uksb-do9bhieqqh)(tag:resilience-review-devops-agent,resilience)',
 });
 
 new LabStack(app, `ResilienceReviewLab-${region}`, {

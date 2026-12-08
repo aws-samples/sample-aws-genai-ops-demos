@@ -1,5 +1,5 @@
 /**
- * AWS DevOps Agent Demo Lab of the resilience review demo: the presenter's control
+ * AWS Ops Agent Demo Lab of the resilience review demo: the presenter's control
  * room, and this demo's whole site.
  *
  * Everything shown here is data: lab/scenarios.yaml (served by GET /admin/scenarios)
@@ -177,15 +177,15 @@ export default function LabPage() {
       header={
         <Header
           variant="h1"
-          description="Open a resilience gap in a small orders API on purpose, ask the AWS DevOps Agent where the workload stands for each failure scenario, put it back."
+          description="Open a resilience gap in a small orders API on purpose, ask AWS Ops Agent where the workload stands for each failure scenario, put it back."
           actions={
             <SpaceBetween direction="horizontal" size="xs">
-              {links.devOpsAgent && <Button href={links.devOpsAgent} target="_blank" iconAlign="right" iconName="external">DevOps Agent console</Button>}
+              {links.devOpsAgent && <Button href={links.devOpsAgent} target="_blank" iconAlign="right" iconName="external">AWS Ops Agent console</Button>}
               <Button iconName="refresh" onClick={() => { fetchStatus(); fetchAgentData() }} ariaLabel="Refresh">Refresh</Button>
             </SpaceBetween>
           }
         >
-          AWS DevOps Agent Demo Lab
+          AWS Ops Agent Demo Lab
         </Header>
       }
     >
