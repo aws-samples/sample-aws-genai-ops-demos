@@ -109,16 +109,19 @@ Details, data flows and the security model: [ARCHITECTURE.md](ARCHITECTURE.md).
 ```bash
 # macOS / Linux
 cd resilience/resilience-review-devops-agent
-export AWS_REGION=eu-central-1
+export AWS_REGION=eu-central-1 AWS_DEFAULT_REGION=eu-central-1
 ./deploy-all.sh
 ```
 
 ```powershell
 # Windows / PowerShell
 cd resilience/resilience-review-devops-agent
-$env:AWS_REGION = "eu-central-1"
+$env:AWS_REGION = "eu-central-1"; $env:AWS_DEFAULT_REGION = "eu-central-1"
 .\deploy-all.ps1
 ```
+
+Set both variables: the shared prerequisites check reads `AWS_DEFAULT_REGION` before
+`AWS_REGION`, so a stale `AWS_DEFAULT_REGION` in your shell would otherwise win.
 
 The script prints the cost and duration first, then:
 

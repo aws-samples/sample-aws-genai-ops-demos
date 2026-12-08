@@ -11,7 +11,8 @@
 #   5. Skill resilience-review, fetched from the Agent Tools repository (main) and registered in
 #      the Agent Space for Chat
 #
-# Region: AWS_REGION / AWS_DEFAULT_REGION / aws configure. Recovery Region: derived from the
+# Region: AWS_DEFAULT_REGION / AWS_REGION / aws configure, in that order (the shared prerequisites
+# check reads AWS_DEFAULT_REGION first: set both, e.g. AWS_REGION=eu-central-1 AWS_DEFAULT_REGION=eu-central-1). Recovery Region: derived from the
 # primary (cdk/lib/recovery-region.ts, e.g. eu-central-1 -> eu-west-1), or --recovery-region.
 # Agent Space region: DEVOPS_AGENT_REGION when the deploy region cannot host one.
 #
