@@ -10,8 +10,9 @@
 #   5. Skill resilience-review, fetched from the Agent Tools repository (main) and registered in
 #      the Agent Space for Chat
 #
-# Region: AWS_REGION / AWS_DEFAULT_REGION / aws configure. Recovery Region: derived from the
-# primary (cdk/lib/recovery-region.ts, e.g. eu-central-1 -> eu-west-1), or -RecoveryRegion.
+# Region: AWS_DEFAULT_REGION / AWS_REGION / aws configure, in that order (the shared prerequisites
+# check reads AWS_DEFAULT_REGION first: set both). Recovery Region: derived from the primary
+# (cdk/lib/recovery-region.ts, e.g. eu-central-1 -> eu-west-1), or -RecoveryRegion.
 # Agent Space region: DEVOPS_AGENT_REGION when the deploy region cannot host one.
 
 param(
@@ -32,8 +33,10 @@ $startedAt = Get-Date
 $skillName = "resilience-review"
 # The skill is fetched from main of the Agent Tools repository, so every deploy gets its latest version.
 $skillRef = "main"
-$skillAgentTypes = @("CHAT")   # deploy-skill.ps1 takes -AgentTypes as string[]
-if ($SkillAgentTypes.Count -gt 0) { $skillAgentTypes = $SkillAgentTypes }
+# Its own name: PowerShell variable names are case-insensitive, so "$skillAgentTypes" would
+# overwrite -SkillAgentTypes. deploy-skill.ps1 takes -AgentTypes as string[].
+$agentTypesToRegister = @("CHAT")
+if ($SkillAgentTypes.Count -gt 0) { $agentTypesToRegister = $SkillAgentTypes }
 $seedOrders = 2000
 
 Write-Host ""
@@ -250,7 +253,7 @@ Write-Host "  Site published." -ForegroundColor Green
 Write-Host ""
 Write-Host "[5/5] Skill $skillName from $skillRef..." -ForegroundColor Cyan
 & "..\..\shared\devops-agent\agent-tools\deploy-skill.ps1" -Skill $skillName -Ref $skillRef `
-    -AgentSpaceId $agentSpaceId -AgentSpaceRegion $agentRegion -AgentTypes $skillAgentTypes
+    -AgentSpaceId $agentSpaceId -AgentSpaceRegion $agentRegion -AgentTypes $agentTypesToRegister
 if ($LASTEXITCODE -ne 0) { exit 1 }
 
 # -----------------------------------------------------------------------------
@@ -267,7 +270,7 @@ Write-Host "  Agent Space:      https://$agentSpaceId.aidevops.global.app.aws/  
 Write-Host "  Workload:         $ordersStack (table $tableName, $seedOrders orders)" -ForegroundColor Cyan
 Write-Host "  Region:           $region   (recovery Region $recoveryRegionDeployed)" -ForegroundColor Cyan
 Write-Host ""
-Write-Host "  Skill:            $skillName registered in the Agent Space (agent types $($skillAgentTypes -join ','))," -ForegroundColor Cyan
+Write-Host "  Skill:            $skillName registered in the Agent Space (agent types $($agentTypesToRegister -join ','))," -ForegroundColor Cyan
 Write-Host "                    latest version, fetched from $skillRef" -ForegroundColor Cyan
 Write-Host ""
 Write-Host "  Next: open the Lab, inject a scenario, and ask in the Agent Space chat:" -ForegroundColor Yellow

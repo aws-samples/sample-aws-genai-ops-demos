@@ -289,8 +289,9 @@ def test_deploy_scripts_register_the_skill_from_main_for_chat():
     checks = {
         'deploy-all.sh': ['SKILL_REF="main"', 'SKILL_AGENT_TYPES="CHAT"', '--ref "$SKILL_REF"',
                           '--agent-types "$SKILL_AGENT_TYPES"', '--agent-space-id "$AGENT_SPACE_ID"'],
-        'deploy-all.ps1': ['$skillRef = "main"', '$skillAgentTypes = @("CHAT")', '-Ref $skillRef',
-                           '-AgentTypes $skillAgentTypes', '-AgentSpaceId $agentSpaceId'],
+        'deploy-all.ps1': ['$skillRef = "main"', '$agentTypesToRegister = @("CHAT")',
+                           'if ($SkillAgentTypes.Count -gt 0) { $agentTypesToRegister = $SkillAgentTypes }',
+                           '-Ref $skillRef', '-AgentTypes $agentTypesToRegister', '-AgentSpaceId $agentSpaceId'],
     }
     for script, needles in checks.items():
         with open(os.path.join(DEMO_DIR, script), encoding='utf-8') as f:
@@ -301,6 +302,35 @@ def test_deploy_scripts_register_the_skill_from_main_for_chat():
         assert not re.search(r'[0-9a-f]{40}', text), f'{script}: no pinned commit, the skill comes from main'
     skill = scenarios.load()['skills'][0]
     assert skill['deployRef'] == 'main' and skill['deployAgentTypes'] == ['CHAT']
+
+
+def _ps1_param_names(text: str) -> list:
+    """The names declared in a script's top-level param( ... ) block."""
+    start = re.search(r'^param\(', text, re.MULTILINE)
+    if not start:
+        return []
+    depth, i = 0, start.end() - 1
+    for i in range(start.end() - 1, len(text)):
+        depth += {'(': 1, ')': -1}.get(text[i], 0)
+        if depth == 0:
+            break
+    block = '\n'.join(line.split('#', 1)[0] for line in text[start.end():i].splitlines())
+    return re.findall(r'\]\s*\$(\w+)', block)
+
+
+def test_no_powershell_parameter_is_reassigned_under_another_casing():
+    """PowerShell variable names are case-insensitive: `$skillAgentTypes = ...` overwrites -SkillAgentTypes."""
+    scripts = sorted(f for f in os.listdir(DEMO_DIR) if f.endswith('.ps1'))
+    assert {'deploy-all.ps1', 'destroy-all.ps1'} <= set(scripts)
+    for script in scripts:
+        with open(os.path.join(DEMO_DIR, script), encoding='utf-8') as f:
+            text = f.read()
+        params = {p.lower(): p for p in _ps1_param_names(text)}
+        assert params or script not in ('deploy-all.ps1', 'destroy-all.ps1'), f'{script}: param() block not found'
+        for name in re.findall(r'\$(\w+)\s*(?:=|\+=)(?!=)', text):
+            declared = params.get(name.lower())
+            assert declared is None or declared == name, \
+                f'{script}: ${name} reassigns the parameter ${declared} (same variable in PowerShell)'
 
 
 def test_bash_scripts_stay_portable_to_macos_bash_3_2():
