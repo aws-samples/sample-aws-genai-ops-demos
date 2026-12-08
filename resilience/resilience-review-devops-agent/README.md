@@ -141,6 +141,9 @@ Options: `--recovery-region <region>`, `--project-name`, `--lab-user`, `--lab-pa
 with the Lab URL, the sign-in (user `presenter`, a generated password) and the Agent Space URL.
 Re-running it is safe and keeps the Lab's sign-in: the script reads the current credentials
 back from the Lab's CloudFront Function. Pass `--lab-password` / `-LabPassword` to change them.
+After a failed first Lab deploy (stack in `ROLLBACK_COMPLETE`, `*_FAILED` or `REVIEW_IN_PROGRESS`,
+or without the `BasicAuthFunctionName` output) there is no sign-in to keep, so the re-run
+generates a new password and prints it.
 
 ## Run the demo
 

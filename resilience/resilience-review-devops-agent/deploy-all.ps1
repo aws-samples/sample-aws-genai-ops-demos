@@ -141,14 +141,21 @@ $labStack = "ResilienceReviewLab-$region"
 
 # A re-run keeps the presenter's credentials: they live only in the Lab's CloudFront Function
 # (base64 of user:password), so read them back from there rather than minting new ones.
-function Get-CurrentLabCredentials {
+# A Lab stack with no sign-in to keep counts as new and gets a generated password: none yet, a
+# failed create (ROLLBACK_COMPLETE, *_FAILED, REVIEW_IN_PROGRESS; the CDK CLI deletes a
+# ROLLBACK_COMPLETE stack before creating it again), or no BasicAuthFunctionName output.
+function Get-LabStackField([string]$Query) {   # JMESPath under Stacks[0] -> its value, or "" when the stack is absent
     $ErrorActionPreference = "Continue"
-    $fn = aws cloudformation describe-stacks --stack-name $labStack --region $region `
-        --query "Stacks[0].Outputs[?OutputKey=='BasicAuthFunctionName'].OutputValue" --output text --no-cli-pager 2>$null
-    if ($LASTEXITCODE -ne 0 -or -not $fn -or $fn -eq "None") { return "" }
+    $value = aws cloudformation describe-stacks --stack-name $labStack --region $region `
+        --query "Stacks[0].$Query" --output text --no-cli-pager 2>$null
+    if ($LASTEXITCODE -ne 0 -or -not $value -or $value -eq "None") { return "" }
+    return "$value".Trim()
+}
+function Get-CurrentLabCredentials([string]$FunctionName) {   # -> "user:password", or ""
+    $ErrorActionPreference = "Continue"
     $codeFile = [System.IO.Path]::GetTempFileName()
     try {
-        aws cloudfront get-function --name $fn --stage LIVE --no-cli-pager $codeFile 2>$null | Out-Null
+        aws cloudfront get-function --name $FunctionName --stage LIVE --no-cli-pager $codeFile 2>$null | Out-Null
         if ($LASTEXITCODE -ne 0) { return "" }
         $m = [regex]::Match((Get-Content -Raw $codeFile), 'var expected = "Basic ([A-Za-z0-9+/=]+)";')
         if (-not $m.Success) { return "" }
@@ -158,12 +165,13 @@ function Get-CurrentLabCredentials {
     }
 }
 if (-not $LabPassword) {
-    $ErrorActionPreference = "Continue"
-    aws cloudformation describe-stacks --stack-name $labStack --region $region --no-cli-pager 2>$null | Out-Null
-    $labExists = ($LASTEXITCODE -eq 0)
-    $ErrorActionPreference = "Stop"
-    if ($labExists) {
-        $current = Get-CurrentLabCredentials
+    $labStatus = Get-LabStackField "StackStatus"
+    $labAuthFunction = ""
+    if ($labStatus -and $labStatus -notin @("ROLLBACK_COMPLETE", "REVIEW_IN_PROGRESS") -and $labStatus -notlike "*_FAILED") {
+        $labAuthFunction = Get-LabStackField "Outputs[?OutputKey=='BasicAuthFunctionName'].OutputValue"
+    }
+    if ($labAuthFunction) {
+        $current = Get-CurrentLabCredentials $labAuthFunction
         $sep = if ($current) { $current.IndexOf(":") } else { -1 }
         if ($sep -lt 1 -or $sep -eq $current.Length - 1) {
             Write-Host "  ERROR: $labStack exists, but its current password could not be read back." -ForegroundColor Red
@@ -174,6 +182,7 @@ if (-not $LabPassword) {
         if (-not $PSBoundParameters.ContainsKey("LabUser")) { $LabUser = $current.Substring(0, $sep) }
         Write-Host "  Keeping the Lab's current credentials (read from its CloudFront Function)."
     } else {
+        if ($labStatus) { Write-Host "  $labStack ($labStatus) has no sign-in to keep: generating a new password." }
         $alphabet = "abcdefghijkmnopqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789"  # pragma: allowlist secret
         $bytes = New-Object byte[] 16
         [System.Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($bytes)

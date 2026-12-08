@@ -153,15 +153,20 @@ echo ""
 echo -e "${CYAN}[4/5] Demo Lab...${NC}"
 LAB_STACK="ResilienceReviewLab-$REGION"
 
+# >>> lab-password (run by lab/tests/test_lab.py under /bin/bash with a fake aws)
 # A re-run keeps the presenter's credentials: they live only in the Lab's CloudFront Function
 # (base64 of user:password), so read them back from there rather than minting new ones.
-current_lab_credentials() {   # -> "user:password" on stdout, or nothing
-    local fn code_file encoded
-    fn=$(aws cloudformation describe-stacks --stack-name "$LAB_STACK" --region "$REGION" \
-        --query "Stacks[0].Outputs[?OutputKey=='BasicAuthFunctionName'].OutputValue" --output text --no-cli-pager 2>/dev/null || echo "")
-    if [ -z "$fn" ] || [ "$fn" = "None" ]; then return 0; fi
+# A Lab stack with no sign-in to keep counts as new and gets a generated password: none yet, a
+# failed create (ROLLBACK_COMPLETE, *_FAILED, REVIEW_IN_PROGRESS; the CDK CLI deletes a
+# ROLLBACK_COMPLETE stack before creating it again), or no BasicAuthFunctionName output.
+lab_stack_field() {   # JMESPath under Stacks[0] -> its value, or nothing when the stack is absent
+    aws cloudformation describe-stacks --stack-name "$LAB_STACK" --region "$REGION" \
+        --query "Stacks[0].$1" --output text --no-cli-pager 2>/dev/null || true
+}
+current_lab_credentials() {   # function name -> "user:password" on stdout, or nothing
+    local code_file encoded=""
     code_file=$(mktemp "${TMPDIR:-/tmp}/rr-edge.XXXXXX")
-    if aws cloudfront get-function --name "$fn" --stage LIVE --no-cli-pager "$code_file" > /dev/null 2>&1; then
+    if aws cloudfront get-function --name "$1" --stage LIVE --no-cli-pager "$code_file" > /dev/null 2>&1; then
         encoded=$(sed -n 's/.*var expected = "Basic \([A-Za-z0-9+\/=]*\)";.*/\1/p' "$code_file" | head -n 1)
     fi
     rm -f "$code_file"
@@ -170,8 +175,15 @@ current_lab_credentials() {   # -> "user:password" on stdout, or nothing
     fi
 }
 if [ -z "$LAB_PASSWORD" ]; then
-    if aws cloudformation describe-stacks --stack-name "$LAB_STACK" --region "$REGION" --no-cli-pager > /dev/null 2>&1; then
-        CURRENT_CREDENTIALS=$(current_lab_credentials)
+    LAB_STATUS=$(lab_stack_field StackStatus)
+    LAB_AUTH_FUNCTION=""
+    case "$LAB_STATUS" in
+        ""|None|ROLLBACK_COMPLETE|REVIEW_IN_PROGRESS|*_FAILED) ;;
+        *) LAB_AUTH_FUNCTION=$(lab_stack_field "Outputs[?OutputKey=='BasicAuthFunctionName'].OutputValue")
+           if [ "$LAB_AUTH_FUNCTION" = "None" ]; then LAB_AUTH_FUNCTION=""; fi ;;
+    esac
+    if [ -n "$LAB_AUTH_FUNCTION" ]; then
+        CURRENT_CREDENTIALS=$(current_lab_credentials "$LAB_AUTH_FUNCTION")
         case "$CURRENT_CREDENTIALS" in
             *:?*)
                 LAB_PASSWORD="${CURRENT_CREDENTIALS#*:}"
@@ -185,9 +197,14 @@ if [ -z "$LAB_PASSWORD" ]; then
                 ;;
         esac
     else
+        case "$LAB_STATUS" in
+            ""|None) ;;
+            *) echo "  $LAB_STACK ($LAB_STATUS) has no sign-in to keep: generating a new password." ;;
+        esac
         LAB_PASSWORD=$(LC_ALL=C tr -dc 'abcdefghijkmnopqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789' < /dev/urandom | head -c 16)  # pragma: allowlist secret
     fi
 fi
+# <<< lab-password
 ../../shared/scripts/deploy-cdk.sh --cdk-directory cdk --stack-name "$LAB_STACK" --skip-bootstrap "${CONTEXT[@]}" \
     --cdk-context "labUser=$LAB_USER" --cdk-context "labPassword=$LAB_PASSWORD"
 LAB_URL=$(stack_output "$LAB_STACK" LabUrl)

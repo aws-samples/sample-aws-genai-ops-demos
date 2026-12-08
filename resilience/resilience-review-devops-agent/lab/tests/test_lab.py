@@ -19,6 +19,7 @@ Run from the demo's lab/ folder:  python -m pytest tests -q
 import json
 import os
 import re
+import subprocess
 import sys
 from datetime import datetime, timezone
 from unittest.mock import MagicMock, patch
@@ -343,6 +344,95 @@ def test_bash_scripts_stay_portable_to_macos_bash_3_2():
         assert text.startswith('#!/bin/bash'), script
         for pattern in forbidden:
             assert not re.search(pattern, text), f'{script}: {pattern}'
+
+
+def _run_lab_password_block(tmp_path, status, function_name='rr-lab-basic-auth', code=None, get_function_ok=True,
+                            lab_password=''):
+    """Run the lab-password block of deploy-all.sh under /bin/bash (3.2 on macOS) with a fake `aws`."""
+    with open(os.path.join(DEMO_DIR, 'deploy-all.sh'), encoding='utf-8') as f:
+        text = f.read()
+    block = re.search(r'^# >>> lab-password.*?^# <<< lab-password$', text, re.MULTILINE | re.DOTALL).group(0)
+    bin_dir = tmp_path / 'bin'
+    bin_dir.mkdir()
+    code_file = tmp_path / 'edge.js'
+    code_file.write_text(code if code is not None else
+                         'var expected = "Basic cHJlc2VudGVyOnMzY3JldCsvPQ==";\nfunction handler(e) {}\n')
+    fake = bin_dir / 'aws'
+    # describe-stacks fails like the CLI when the stack is absent; a stack without outputs answers
+    # None to the Outputs query, as the CLI does for a null JMESPath result.
+    fake.write_text('#!/bin/bash\n'
+                    'for last; do :; done\n'
+                    'case "$*" in\n'
+                    '  *"describe-stacks"*) [ -n "$FAKE_STATUS" ] || { echo "Stack does not exist" >&2; exit 254; }\n'
+                    '    case "$*" in *StackStatus*) echo "$FAKE_STATUS" ;; *BasicAuthFunctionName*) echo "${FAKE_FN:-None}" ;; esac ;;\n'
+                    '  *"cloudfront get-function"*) [ "$FAKE_GET_OK" = true ] || exit 255; cp "$FAKE_CODE" "$last" ;;\n'
+                    '  *) echo "unexpected aws $*" >&2; exit 99 ;;\n'
+                    'esac\n')
+    fake.chmod(0o755)
+    script = ('set -e\nLAB_STACK=ResilienceReviewLab-eu-central-1\nREGION=eu-central-1\n'
+              f'LAB_USER=presenter\nLAB_USER_SET=false\nLAB_PASSWORD="{lab_password}"\nRED=""\nNC=""\n'
+              f'{block}\necho "RESULT $LAB_USER $LAB_PASSWORD"\n')
+    env = {'PATH': f'{bin_dir}:{os.path.dirname(sys.executable)}:/usr/bin:/bin', 'TMPDIR': str(tmp_path),
+           'FAKE_STATUS': status, 'FAKE_FN': function_name or '', 'FAKE_CODE': str(code_file),
+           'FAKE_GET_OK': 'true' if get_function_ok else 'false'}
+
+    return subprocess.run(['/bin/bash', '-c', script], env=env, capture_output=True, text=True, timeout=30)
+
+
+def _result_line(out):
+    return next(line for line in out.stdout.splitlines() if line.startswith('RESULT ')).split(' ', 2)[1:]
+
+
+@pytest.mark.skipif(not os.path.exists('/bin/bash'), reason='needs /bin/bash')
+def test_deploy_sh_reuses_the_sign_in_of_a_healthy_lab_stack(tmp_path):
+    out = _run_lab_password_block(tmp_path, 'UPDATE_COMPLETE')
+    assert out.returncode == 0, out.stderr
+    assert _result_line(out) == ['presenter', 's3cret+/=']
+    assert "Keeping the Lab's current credentials" in out.stdout
+    assert not [p for p in os.listdir(tmp_path) if p.startswith('rr-edge.')], 'the downloaded code is removed'
+
+
+@pytest.mark.skipif(not os.path.exists('/bin/bash'), reason='needs /bin/bash')
+@pytest.mark.parametrize('status,function_name', [
+    ('', None),                                   # no Lab stack yet
+    ('ROLLBACK_COMPLETE', None),                  # first create rolled back: no outputs
+    ('ROLLBACK_COMPLETE', 'rr-lab-basic-auth'),   # the status wins even if an output were listed
+    ('CREATE_FAILED', None),
+    ('UPDATE_ROLLBACK_FAILED', 'rr-lab-basic-auth'),
+    ('REVIEW_IN_PROGRESS', None),
+    ('CREATE_COMPLETE', None),                    # a healthy stack without the BasicAuthFunctionName output
+])
+def test_deploy_sh_treats_a_lab_stack_without_a_sign_in_to_keep_as_new(tmp_path, status, function_name):
+    out = _run_lab_password_block(tmp_path, status, function_name=function_name)
+    assert out.returncode == 0, out.stdout + out.stderr
+    user, password = _result_line(out)
+    assert user == 'presenter' and re.fullmatch(r'[a-km-zA-HJ-NP-Z2-9]{16}', password), password
+    assert 'could not be read back' not in out.stdout
+    assert ('has no sign-in to keep' in out.stdout) == bool(status)
+
+
+@pytest.mark.skipif(not os.path.exists('/bin/bash'), reason='needs /bin/bash')
+@pytest.mark.parametrize('get_function_ok,code', [(False, None), (True, 'function handler(e) { deny(); }\n')])
+def test_deploy_sh_stops_when_a_healthy_lab_stack_sign_in_cannot_be_read(tmp_path, get_function_ok, code):
+    out = _run_lab_password_block(tmp_path, 'UPDATE_COMPLETE', get_function_ok=get_function_ok, code=code)
+    assert out.returncode == 1 and 'RESULT' not in out.stdout
+    assert 'could not be read back' in out.stdout
+
+
+@pytest.mark.skipif(not os.path.exists('/bin/bash'), reason='needs /bin/bash')
+def test_deploy_sh_takes_an_explicit_lab_password_without_asking_aws(tmp_path):
+    out = _run_lab_password_block(tmp_path, 'UPDATE_COMPLETE', lab_password='chosen')
+    assert out.returncode == 0 and _result_line(out) == ['presenter', 'chosen']
+
+
+def test_deploy_ps1_applies_the_same_new_stack_rule():
+    """No pwsh here: pin the PowerShell twin's statuses and output check to the bash ones."""
+    with open(os.path.join(DEMO_DIR, 'deploy-all.ps1'), encoding='utf-8') as f:
+        ps = f.read()
+    assert '$labStatus -notin @("ROLLBACK_COMPLETE", "REVIEW_IN_PROGRESS") -and $labStatus -notlike "*_FAILED"' in ps
+    assert 'Get-LabStackField "Outputs[?OutputKey==\'BasicAuthFunctionName\'].OutputValue"' in ps
+    assert 'if ($labAuthFunction) {' in ps and 'has no sign-in to keep' in ps
+    assert 'describe-stacks --stack-name $labStack --region $region --no-cli-pager 2>$null | Out-Null' not in ps
 
 
 # ---------------------------------------------------------------------------
