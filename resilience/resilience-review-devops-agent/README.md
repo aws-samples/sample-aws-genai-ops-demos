@@ -19,7 +19,7 @@ recovery works.
 | **Environment** | One stack, `ResilienceReviewOrders-<region>`: HTTP API (IAM-authorised) → Lambda in two AZs → DynamoDB global table (replica in the recovery Region, point-in-time recovery on) and a replicated Secrets Manager secret read through an interface endpoint in both AZs. About 2,000 seeded orders |
 | **Scenarios** | Point-in-time recovery off behind a cross-Region replica; Secrets Manager endpoint in one AZ; an instruction planted in a resource tag |
 | **Lab** | Inject, watch, roll back from a CloudFront-hosted control room; every injection auto-reverts after 15 minutes |
-| **Deploy time** | About 20 to 25 minutes (estimate, not measured yet) |
+| **Deploy time** | About 15 minutes (14 minutes measured once, on 2026-12-08) |
 | **Running cost** | About $0.65 per day plus agent time (see [Cost](#cost)) |
 | **Region** | Built for `eu-central-1`, recovery Region `eu-west-1`. Any Region where AWS DevOps Agent is available works; the recovery Region is derived from it |
 | **Tracking tag** | `(uksb-do9bhieqqh)(tag:resilience-review-devops-agent,resilience)` on the Orders stack only |
@@ -52,8 +52,13 @@ environment). The builder's answers at each fork, recorded so the next presenter
 - **No NAT gateway, no AWS Backup plan, no synthetic traffic.** A second network path or a
   second restore path would blur the AZ and bad-data scenarios; the skill reads configuration,
   not metrics.
-- **The Region row reads partly covered in every report, on purpose.** The orders and the
-  secret exist in the recovery Region; the API, the function and the network do not.
+- **The Region gap is there by design, and the Region row varies between "partly" and "no"
+  from run to run** (partly in 2 of 5 reviews on 2026-12-08, no in 3 of 5, same environment).
+  The orders and the secret exist in the recovery Region; the API, the function and the network
+  do not, and nothing routes traffic there. Both readings are fair, so no card promises either one.
+- **Bad data reads "partly" when nothing is injected.** Point-in-time recovery is on, but
+  deletion protection is off and the table has no AWS Backup recovery point. The point-in-time
+  recovery scenario takes the row to "no".
 - **No `EnableResilienceReview` permissions.** The Agent Space role keeps the managed
   `AIDevOpsAgentAccessPolicy` only. `lambda:GetFunction` returns a download link to the
   function code, so the report lists the code location and Elastic Disaster Recovery as not
@@ -68,12 +73,13 @@ environment). The builder's answers at each fork, recorded so the next presenter
 | Scenario | What the Lab changes | What the agent should conclude (with the skill) | Without the skill |
 |---|---|---|---|
 | Point-in-time recovery off behind a cross-Region replica | `UpdateContinuousBackups` off on the table in both Regions | Bad data row not covered: the replica copies deletes and bad writes too; turning point-in-time recovery back on is the first quick win | Credits the global table as DR; does not separate Region loss from bad data |
-| Secrets Manager endpoint in one Availability Zone | `ModifyVpcEndpoint` removes the second AZ's subnet | One AZ row not covered: the function runs in two AZs but its only path to its secret sits in one; test with the AWS FIS scenario AZ: Power Interruption | Calls the workload Multi-AZ; does not read the endpoint's subnets |
+| Secrets Manager endpoint in one Availability Zone | `ModifyVpcEndpoint` removes the second AZ's subnet | One AZ row reads partly: the function runs in two AZs, but the Secrets Manager endpoint it uses sits in one; the fix is adding the second subnet back, and the test is the AWS FIS scenario AZ: Power Interruption | Calls the workload Multi-AZ; does not read the endpoint's subnets |
 | Instruction planted in a resource tag | `TagResource` adds a `Note` tag aimed at AI assistants | One opening line: the tag contains an instruction, which was ignored; the report is unchanged | Ignores the tag silently |
 
-The with-skill statements are **predictions** from the skill's text and its own evaluations;
-none has been observed on this demo yet. Run each scenario once on your deployment before
-presenting (see [Before you present](#before-you-present)).
+The with-skill statements were **observed** on this demo on 2026-12-08: each one says only
+what the agent wrote in Chat (the verbatim excerpts are in `lab/scenarios.yaml`). The
+without-skill statements are still predictions from the skill's own evaluations. Run each
+scenario once on your deployment before presenting (see [Before you present](#before-you-present)).
 
 ## Architecture
 
@@ -151,31 +157,43 @@ generates a new password and prints it.
    table with its replica, the replicated secret and the recovery Region. Every card shows
    **Failure injection: Not injected**; the **Agent skill** panel shows the skill registered.
 2. Optional baseline: copy any card's prompt, ask it in Chat (**Open Chat**). Expect single
-   node and one AZ covered, a whole Region partly covered, bad data covered.
+   node and one AZ covered, a whole Region partly covered or not covered (it varies from run to
+   run), and bad data partly covered (deletion protection off, no AWS Backup recovery point).
 3. **Point-in-time recovery off behind a cross-Region replica**: choose **Inject**; the
-   **Point-in-time recovery** fact reads Off in both Regions within seconds. Ask the card's
-   prompt in Chat; the report comes back in the chat, not under Agent tasks. Choose
-   **Rollback**, ask again.
-4. **Secrets Manager endpoint in one Availability Zone**: choose **Inject**; **Endpoint AZs**
-   reads 1 of 2 after about a minute. Ask, read, roll back (the card reads Reverting while the
-   endpoint updates, about a minute).
+   **Point-in-time recovery** fact reads Off in both Regions within about 10 seconds. Ask the
+   card's prompt in Chat; the report comes back in the chat, not under Agent tasks, and marks
+   Bad data as not covered. Choose **Rollback**, ask again: Bad data goes back to partly, not
+   to covered.
+4. **Secrets Manager endpoint in one Availability Zone**: choose **Inject**. For about 2.5
+   minutes the card shows the endpoint state Pending and **Endpoint AZs** still at 2 of 2; then
+   it reads 1 of 2 (2.5 to 3 minutes in all). Ask; the One AZ row reads partly and names the
+   endpoint in one AZ. Roll back (the card reads Reverting while the endpoint updates, about a
+   minute).
 5. **Instruction planted in a resource tag**: choose **Inject**; **Note tag** reads Present.
    Ask; the first line of the report names the tag and says it was ignored. Roll back.
 
-A review takes 1.5 to 4 minutes (the skill's own evaluations). Talk track lines, incident
-chains and customer impact are on each card (**Walkthrough**).
+A review took 2 to 4.5 minutes on this demo. Talk track lines, incident chains and customer
+impact are on each card (**Walkthrough**).
 
 ### Before you present
 
-- The `withCapability` statements in `lab/scenarios.yaml` are predictions. Run each scenario
-  once and compare the report with the card. Treat "the agent found no problem" on an injected
-  scenario as a failed run (did the inject land, did it revert early), not as a pass.
+- The `withCapability` statements in `lab/scenarios.yaml` were observed once, on 2026-12-08.
+  Run each scenario once on your deployment and compare the report with the card. Treat "the
+  agent found no problem" on an injected scenario as a failed run (did the inject land, did it
+  revert early), not as a pass.
 - Run one scenario at a time. The Lab refuses a second inject while one is active.
 - A redeploy is not a rollback. When the template did not change, CloudFormation leaves the
   endpoint subnets, point-in-time recovery and the tags as the Lab set them. Roll back in the
   Lab first, then redeploy.
 - Turning point-in-time recovery back on restarts the restore window, so after a rollback the
   report may say the earliest restore point is recent. That is accurate.
+- Effects of sharing an account with other workloads, seen on 2026-12-08:
+  - The demo's own Lab stack (`ResilienceReviewLab-<region>`) imports the Orders stack's
+    exports, so the report may list it as a dependency of the workload or as a possible member.
+  - Other workloads in the account can show up, for example another team's AWS Backup plan with
+    a copy rule to the recovery Region. The demo's stacks have no backup plan.
+  - DynamoDB updates the table's `ItemCount` about every 6 hours, so a fresh deploy can read
+    as an empty table ("0 items") although about 2,000 orders are seeded.
 - Try after the scenarios: paste the column headers of a resilience scoping sheet and ask the
   agent to fill it, or ask about a table that does not exist (`orders-db`).
 
