@@ -9,7 +9,7 @@
 import * as cdk from 'aws-cdk-lib';
 import * as fs from 'fs';
 import * as path from 'path';
-import { Template } from 'aws-cdk-lib/assertions';
+import { Match, Template } from 'aws-cdk-lib/assertions';
 import { AgentSpaceStack } from '../lib/agent-space-stack';
 import { LAB_REQUEST_HEADER, LabStack } from '../lib/lab-stack';
 import { OrdersStack } from '../lib/orders-stack';
@@ -191,6 +191,12 @@ describe('resilience review stacks', () => {
     const endpoint = statements.find(s => s.Sid === 'ChangeTheEndpointSubnets')!;
     expect(actions(endpoint)).toEqual(['ec2:ModifyVpcEndpoint']);
     expect(res(endpoint)).toContain(':vpc-endpoint/');
+    // The endpoint's own security group (conditional resource of ModifyVpcEndpoint), and no other.
+    expect(res(endpoint)).toContain(':security-group/');
+    const endpointSgId = Object.entries(ordersTemplate.findResources('AWS::EC2::SecurityGroup'))
+      .find(([, r]) => String(r.Properties.GroupDescription).startsWith('Secrets Manager interface endpoint'))![0];
+    expect(res(endpoint)).toContain(endpointSgId);
+    expect(res(endpoint).match(/:security-group\//g)).toHaveLength(1);
     for (const write of ['dynamodb:UpdateContinuousBackups', 'dynamodb:TagResource', 'dynamodb:UntagResource', 'ec2:ModifyVpcEndpoint']) {
       const granting = statements.filter(s => actions(s).includes(write));
       expect(granting).toHaveLength(1);
@@ -226,5 +232,78 @@ describe('resilience review stacks', () => {
     const denyAll = Template.fromStack(synth('').lab);
     const [denyFn] = Object.values(denyAll.findResources('AWS::CloudFront::Function'));
     expect(denyFn.Properties.FunctionCode).toContain('var expected = "";');
+  });
+
+  describe('the CloudFront Function, run against viewer requests', () => {
+    type Headers = Record<string, { value: string }>;
+    type EdgeResult = { statusCode?: number; headers?: Headers; uri?: string; method?: string };
+    const load = (template: Template) => {
+      const [fn] = Object.values(template.findResources('AWS::CloudFront::Function'));
+      // The synthesized code as CloudFront runs it: a top-level `handler(event)`.
+      return new Function(`${fn.Properties.FunctionCode}\nreturn handler;`)() as (event: unknown) => EdgeResult;
+    };
+    const basic = (user: string, password: string) => ({ value: `Basic ${Buffer.from(`${user}:${password}`).toString('base64')}` });
+    const request = (method: string, uri: string, headers: Headers = {}) => ({ request: { method, uri, headers, querystring: {}, cookies: {} } });
+    const handler = load(labTemplate);
+    const good = { authorization: basic('presenter', 's3cret') };
+
+    test('no or wrong credentials get the 401 with a Basic challenge, site and API alike', () => {
+      for (const headers of [{} as Headers, { authorization: basic('presenter', 'wrong') }, { authorization: basic('someone', 's3cret') }, { authorization: { value: 'Bearer x' } }]) {
+        for (const uri of ['/', '/index.html', '/admin/status']) {
+          const out = handler(request('GET', uri, headers));
+          expect(out.statusCode).toBe(401);
+          expect(out.headers?.['www-authenticate'].value).toMatch(/^Basic realm=/);
+        }
+      }
+    });
+
+    test('the right credentials pass, and the Authorization header is removed before the SigV4-signed origin', () => {
+      for (const uri of ['/', '/admin/status', '/admin/scenarios']) {
+        const out = handler(request('GET', uri, { ...good }));
+        expect(out.statusCode).toBeUndefined();
+        expect(out.uri).toBe(uri);
+        expect(out.headers).not.toHaveProperty('authorization');
+      }
+    });
+
+    test(`state-changing /admin/* calls need the ${LAB_REQUEST_HEADER} header (CSRF); reads do not`, () => {
+      for (const method of ['POST', 'DELETE', 'PUT', 'PATCH']) {
+        expect(handler(request(method, '/admin/scenarios/endpoint-single-az/inject', { ...good })).statusCode).toBe(403);
+        const ok = handler(request(method, '/admin/scenarios/endpoint-single-az/inject', { ...good, [LAB_REQUEST_HEADER]: { value: '1' } }));
+        expect(ok.statusCode).toBeUndefined();
+        expect(ok.headers).not.toHaveProperty('authorization');
+      }
+      expect(handler(request('HEAD', '/admin/status', { ...good })).statusCode).toBeUndefined();
+      // Without credentials the CSRF header changes nothing: still the 401.
+      expect(handler(request('POST', '/admin/scenarios/x/inject', { [LAB_REQUEST_HEADER]: { value: '1' } })).statusCode).toBe(401);
+    });
+
+    test('an empty password denies everything, even a request that sends the empty password', () => {
+      const denyAll = load(Template.fromStack(synth('').lab));
+      for (const headers of [{} as Headers, { authorization: basic('presenter', '') }, { authorization: { value: '' } }]) {
+        expect(denyAll(request('GET', '/', headers)).statusCode).toBe(401);
+      }
+    });
+  });
+
+  test('CloudFront may invoke the function URL (OAC needs both permissions), scoped to this distribution', () => {
+    const [distributionId] = Object.keys(labTemplate.findResources('AWS::CloudFront::Distribution'));
+    const permissions = Object.values(labTemplate.findResources('AWS::Lambda::Permission'))
+      .filter(p => p.Properties.Principal === 'cloudfront.amazonaws.com');
+    for (const action of ['lambda:InvokeFunction', 'lambda:InvokeFunctionUrl']) {
+      const granted = permissions.filter(p => p.Properties.Action === action);
+      expect(granted).toHaveLength(1);
+      expect(JSON.stringify(granted[0].Properties.SourceArn)).toContain(distributionId);
+    }
+  });
+
+  test('no error-page mapping on the distribution: API errors reach the Lab as JSON with their status', () => {
+    labTemplate.hasResourceProperties('AWS::CloudFront::Distribution', {
+      DistributionConfig: Match.objectLike({ CustomErrorResponses: Match.absent() }),
+    });
+  });
+
+  test('the Lab exports the edge function name deploy-all reads the current credentials from', () => {
+    labTemplate.hasOutput('BasicAuthFunctionName', {});
   });
 });

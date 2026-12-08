@@ -52,6 +52,9 @@ export class LabStack extends cdk.Stack {
     const recoveryTableArn = tableArn(orders.recoveryRegion);
     const endpointArn = this.formatArn({ service: 'ec2', resource: 'vpc-endpoint', resourceName: orders.secretsEndpoint.vpcEndpointId });
     const subnetArns = orders.functionSubnetIds.map(id => this.formatArn({ service: 'ec2', resource: 'subnet', resourceName: id }));
+    // ModifyVpcEndpoint lists security-group as a conditional resource; the handlers never pass
+    // one, but adding a subnet places a new interface in the endpoint's group, so grant that one.
+    const endpointSgArn = this.formatArn({ service: 'ec2', resource: 'security-group', resourceName: orders.secretsEndpointSecurityGroup.securityGroupId });
 
     const lab = new LabEngine(this, 'Lab', {
       labDir: path.join(__dirname, '..', '..', 'lab'),
@@ -89,7 +92,7 @@ export class LabStack extends cdk.Stack {
         new iam.PolicyStatement({
           sid: 'ChangeTheEndpointSubnets',
           actions: ['ec2:ModifyVpcEndpoint'],
-          resources: [endpointArn, ...subnetArns],
+          resources: [endpointArn, ...subnetArns, endpointSgArn],
         }),
         new iam.PolicyStatement({ sid: 'ReadTheNetwork', actions: ['ec2:DescribeVpcEndpoints', 'ec2:DescribeSubnets'], resources: ['*'] }),
         new iam.PolicyStatement({ sid: 'ReadTheSecretReplication', actions: ['secretsmanager:DescribeSecret'], resources: [orders.secret.secretArn] }),
@@ -137,11 +140,8 @@ export class LabStack extends cdk.Stack {
           functionAssociations: viewerRequest,
         },
       },
-      // Single-page app: unknown paths (S3 answers 403 behind origin access control) load the app.
-      errorResponses: [
-        { httpStatus: 403, responseHttpStatus: 200, responsePagePath: '/index.html', ttl: cdk.Duration.seconds(0) },
-        { httpStatus: 404, responseHttpStatus: 200, responsePagePath: '/index.html', ttl: cdk.Duration.seconds(0) },
-      ],
+      // No errorResponses: the Lab is one page at /, and a distribution-wide 403/404 -> index.html
+      // mapping would also turn the API's own 404 and an OAC 403 on /admin/* into HTML with a 200.
     });
     // FunctionUrlOrigin.withOriginAccessControl grants lambda:InvokeFunctionUrl only; OAC also
     // needs lambda:InvokeFunction, or every signed request from CloudFront is a 403.
@@ -155,6 +155,9 @@ export class LabStack extends cdk.Stack {
     new cdk.CfnOutput(this, 'LabUser', { value: props.labUser });
     new cdk.CfnOutput(this, 'SiteBucketName', { value: siteBucket.bucketName });
     new cdk.CfnOutput(this, 'DistributionId', { value: distribution.distributionId });
+    // deploy-all reads the current credentials back from this function on a re-run, so a
+    // redeploy without --lab-password keeps them instead of minting new ones.
+    new cdk.CfnOutput(this, 'BasicAuthFunctionName', { value: basicAuth.functionName });
     new cdk.CfnOutput(this, 'LabEngineAliasArn', { value: lab.engineAlias.functionArn, description: 'Qualified ARN of the Lab engine durable function' });
   }
 }
@@ -164,7 +167,7 @@ export class LabStack extends cdk.Stack {
  * expected `user:password` pair is embedded base64-encoded; an empty password denies everything.
  * The Authorization header is removed once checked so it never reaches the SigV4-signed origin.
  */
-function basicAuthFunction(user: string, password: string): string {
+export function basicAuthFunction(user: string, password: string): string {
   const expected = password ? `Basic ${Buffer.from(`${user}:${password}`).toString('base64')}` : '';
   return `
 function handler(event) {

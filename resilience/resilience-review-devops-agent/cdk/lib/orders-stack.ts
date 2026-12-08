@@ -41,6 +41,8 @@ export class OrdersStack extends cdk.Stack {
   public readonly ordersFunction: lambda.Function;
   public readonly functionName: string;
   public readonly secretsEndpoint: ec2.InterfaceVpcEndpoint;
+  /** The endpoint's security group: EC2 may authorise it when the Lab adds a subnet back. */
+  public readonly secretsEndpointSecurityGroup: ec2.SecurityGroup;
   /** The function's subnets, one per AZ, in CDK order; the endpoint has an interface in each. */
   public readonly functionSubnetIds: string[];
 
@@ -69,6 +71,7 @@ export class OrdersStack extends cdk.Stack {
       vpc, description: 'Secrets Manager interface endpoint: HTTPS from the orders function only', allowAllOutbound: false,
     });
     endpointSg.addIngressRule(functionSg, ec2.Port.tcp(443), 'HTTPS from the orders function');
+    this.secretsEndpointSecurityGroup = endpointSg;
 
     this.secretsEndpoint = vpc.addInterfaceEndpoint('SecretsManagerEndpoint', {
       service: ec2.InterfaceVpcEndpointAwsService.SECRETS_MANAGER,
