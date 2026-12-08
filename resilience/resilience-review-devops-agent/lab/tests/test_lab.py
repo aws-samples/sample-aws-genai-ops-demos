@@ -554,6 +554,15 @@ def test_pitr_off_in_the_replica_only_is_already_injected(aws):
     assert _fact(probe, 'Point-in-time recovery')['value'] == f'Off in {RECOVERY}'
 
 
+def test_pitr_disabling_counts_as_off(aws):
+    """DISABLING is on its way to off: the card reads Injected, not On, while DynamoDB applies it."""
+    aws.pitr[RECOVERY] = 'DISABLING'
+    probe = _probe('pitr-off-behind-replica')
+    assert probe['injected'] is True and probe['settling'] is False
+    headline = _fact(probe, 'Point-in-time recovery')
+    assert headline['value'] == f'Off in {RECOVERY}' and headline['status'] == 'error'
+
+
 def test_endpoint_inject_removes_the_second_az_and_revert_adds_back_exactly_the_cdk_subnets(aws):
     assert _probe('endpoint-single-az')['injected'] is False
     handlers.inject_endpoint_single_az()
@@ -633,6 +642,26 @@ def test_endpoint_quick_revert_does_not_wait(aws):
     out = handlers.quick_revert_endpoint_single_az()
     assert SUBNETS[1] in aws.endpoint_subnets and 'added back' in out['message']
     handlers.time.sleep.assert_not_called()
+
+
+def test_endpoint_quick_revert_while_pending_asks_again_instead_of_modifying(aws):
+    """A direct rollback that meets a pending endpoint sends nothing (EC2 would refuse it)."""
+    aws.endpoint_subnets = SUBNETS[:1]
+    aws.endpoint_busy(5)                         # the inject's removal is still applying
+    out = handlers.quick_revert_endpoint_single_az()
+    assert aws.ec2.modify_vpc_endpoint.call_count == 0
+    assert out['message'] == 'The endpoint is still applying a change; roll back again in a minute.'
+    handlers.time.sleep.assert_not_called()
+
+
+@pytest.mark.parametrize('state', ['failed', 'rejected', 'deleted'])
+def test_endpoint_in_a_terminal_state_is_an_error_not_reverting(aws, state):
+    """Only `pending` settles: a failed endpoint must not hold the card in Reverting forever."""
+    aws.endpoint_state = state
+    probe = _probe('endpoint-single-az')
+    assert probe['injected'] is False and probe['settling'] is False
+    fact_ = _fact(probe, 'Endpoint state')
+    assert fact_['value'] == state.capitalize() and fact_['status'] == 'error'
 
 
 def test_note_tag_added_then_removed_leaving_the_deployed_tags(aws):

@@ -301,7 +301,8 @@ def quick_revert_endpoint_single_az() -> Dict[str, Any]:
 
 
 ENDPOINT_STATE = {'available': 'success', 'pending': 'in-progress', 'pendingacceptance': 'pending',
-                  'deleting': 'in-progress', 'failed': 'error', 'rejected': 'error'}
+                  'deleting': 'in-progress', 'deleted': 'error', 'failed': 'error', 'rejected': 'error',
+                  'expired': 'error'}
 
 
 def probe_endpoint_single_az() -> Dict[str, Any]:
@@ -318,8 +319,9 @@ def probe_endpoint_single_az() -> Dict[str, Any]:
         # Live comparison: every AZ the function runs in must hold an interface of the endpoint.
         'injected': injected,
         # Every AZ is back but the endpoint is still applying the change (a direct rollback does
-        # not wait): the card reads Reverting until it is available.
-        'settling': not injected and state.lower() != 'available',
+        # not wait): the card reads Reverting until it is available. Only `pending` settles; a
+        # failed, rejected or deleted endpoint never will, and shows as the red Endpoint state.
+        'settling': not injected and state.lower() == 'pending',
         'facts': [
             fact('Endpoint AZs', f'{len(covered)} of {len(function_azs)} AZs',
                  status='success' if not injected else 'error',
