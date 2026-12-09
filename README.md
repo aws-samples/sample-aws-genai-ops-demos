@@ -20,6 +20,7 @@ This repository contains deployable code samples demonstrating how generative AI
 | AI Load Test Generator Agent | Resilience | Turn an API spec (OpenAPI/Swagger or HAR) into a runnable load-test script with Amazon Bedrock AgentCore, and optionally launch it via AWS Distributed Load Testing | [resilience/ai-load-test-generation-with-dlt/](resilience/ai-load-test-generation-with-dlt/README.md) |
 | EKS Self-Healing Agent (Agatha) | Resilience | In-cluster agent that detects CrashLoopBackOff pods on Amazon EKS, runs root cause analysis with Amazon Bedrock, and patches the Deployment memory limit after an operator approves the fix | [resilience/eks-self-healing-agent/](resilience/eks-self-healing-agent/README.md) |
 | FSx for Windows SLA Review with AWS DevOps Agent | Resilience | Mis-configure an FSx for Windows file system on purpose (rotated AD credentials, backups off, no alarm) and let AWS DevOps Agent, with the FSx SLA optimizer skill, rate its availability posture and name the fix | [resilience/fsx-windows-sla-review-devops-agent/](resilience/fsx-windows-sla-review-devops-agent/README.md) |
+| Resilience Review with AWS Ops Agent | Resilience | Open one resilience gap at a time in a small serverless orders API whose data and secret are already replicated to a second Region (point-in-time recovery off behind the replica, a Secrets Manager endpoint in one AZ, an instruction planted in a tag) and let AWS Ops Agent, with the resilience-review skill, say in Chat where the workload stands for each failure scenario and where to start | [resilience/resilience-review-devops-agent/](resilience/resilience-review-devops-agent/README.md) |
 | Well-Architected Agent demo | Resilience | Deploy a deliberately flawed workload (single-Region, or active/active in two Regions with documented gaps) with a Well-Architected Agent profile configured to review it, and check its resilience, security, cost and performance recommendations against a known list | [resilience/well-architected-agent-demo/](resilience/well-architected-agent-demo/README.md) |
 | Intelligent EKS Incident Investigation with Amazon DevOps Agent | Observability | Automatically detect, investigate, and diagnose EKS infrastructure incidents using Amazon DevOps Agent — reducing mean time to resolution from hours to minutes | [observability/eks-investigation-devops-agent/](observability/eks-investigation-devops-agent/README.md) |
 | Intelligent AWS Site-to-Site VPN Tunnel Investigation with Amazon DevOps Agent | Observability | Automatically detect, investigate, and diagnose Site-to-Site VPN tunnel failures with BGP routing using Amazon DevOps Agent — reducing mean time to resolution from hours to minutes | [observability/aws-site-to-site-vpn-tunnel-investigation-devops-agent/](observability/aws-site-to-site-vpn-tunnel-investigation-devops-agent/README.md) |
@@ -58,6 +59,7 @@ resilience/
 ├── ai-load-test-generation-with-dlt/
 ├── eks-self-healing-agent/
 ├── fsx-windows-sla-review-devops-agent/
+├── resilience-review-devops-agent/
 └── well-architected-agent-demo/
 security/
 ├── ai-iam-access-analyzer-assistant/
