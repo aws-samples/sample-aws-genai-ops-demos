@@ -1,0 +1,27 @@
+# validation.yaml - EKS Self-Healing Agent (Agatha)
+#
+# The demo-validation workflow reads this file to deploy, verify, and tear the
+# demo down in a test account. See .kiro/steering/contributor-guide.md
+# ("Demo Validation (validation.yaml)") for the full schema.
+#
+# <region> is substituted by the workflow with the ambient region.
+# The demo's own deploy command, run from the demo folder. It needs no inputs:
+# the stack creates its own VPC, EKS cluster (private API endpoint) and nodes.
+deploy_command: ["./deploy-all.sh"]
+# Teardown goes through the demo script so the kubectl provider Lambda log groups
+# are removed after the stack is destroyed.
+destroy_command: ["./deploy-all.sh", "--destroy"]
+destroy_subdir: "."
+# CloudFormation stack to confirm deployed, then confirm gone.
+stacks:
+  - "EksSelfHealingAgent-<region>"
+# Deterministic deploy/destroy check: the agent behavior depends on workloads in
+# the cluster and on Bedrock model access, which CI cannot drive.
+verify: "deterministic"
+notes: >
+  Self-contained: no existing cluster, kubectl role or public endpoint is needed.
+  The stack creates a VPC, an EKS cluster with a private API endpoint, a managed
+  node group and an SSM-managed operator host. Creating the cluster takes about
+  20 to 30 minutes. Requires Amazon Bedrock access to the configured Claude Sonnet
+  model, Docker (or Finch) for the image build, and quota for one VPC, one NAT
+  gateway and one Elastic IP.
