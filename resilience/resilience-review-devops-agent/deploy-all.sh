@@ -85,6 +85,15 @@ for TOOL in curl git zip python3; do
 done
 echo "  Deploy region: $REGION   Agent Space region: $AGENT_REGION   Account: $AWS_ACCOUNT_ID"
 
+# DynamoDB creates its replication role the first time an account builds a global table. Through
+# CloudFormation a role that new can be refused for many minutes (in a fresh Workshop Studio account
+# the replica failed with AccessDenied 6 minutes after the role was created, and worked 37 minutes
+# after). Create it now, so the clock starts early, and say what to do if step 2 fails.
+if ! aws iam get-role --role-name AWSServiceRoleForDynamoDBReplication --no-cli-pager > /dev/null 2>&1; then
+    aws iam create-service-linked-role --aws-service-name replication.dynamodb.amazonaws.com --no-cli-pager > /dev/null || true
+    echo "  Created the DynamoDB replication role (first global table in this account)."
+fi
+
 stack_output() {   # stack key [region]
     local value
     value=$(aws cloudformation describe-stacks --stack-name "$1" --region "${3:-$REGION}" \
@@ -120,10 +129,18 @@ if [ "$AGENT_REGION" != "$REGION" ]; then BOOTSTRAP_FLAG=(); fi
 echo ""
 echo -e "${CYAN}[2/5] Orders workload in $REGION (the long step: the global table replica takes minutes)...${NC}"
 ORDERS_STACK="ResilienceReviewOrders-$REGION"
-if [ ${#BOOTSTRAP_FLAG[@]} -gt 0 ]; then
-    ../../shared/scripts/deploy-cdk.sh --cdk-directory cdk --stack-name "$ORDERS_STACK" "${BOOTSTRAP_FLAG[@]}" "${CONTEXT[@]}"
-else
-    ../../shared/scripts/deploy-cdk.sh --cdk-directory cdk --stack-name "$ORDERS_STACK" "${CONTEXT[@]}"
+deploy_orders() {
+    if [ ${#BOOTSTRAP_FLAG[@]} -gt 0 ]; then
+        ../../shared/scripts/deploy-cdk.sh --cdk-directory cdk --stack-name "$ORDERS_STACK" "${BOOTSTRAP_FLAG[@]}" "${CONTEXT[@]}"
+    else
+        ../../shared/scripts/deploy-cdk.sh --cdk-directory cdk --stack-name "$ORDERS_STACK" "${CONTEXT[@]}"
+    fi
+}
+if ! deploy_orders; then
+    echo -e "${YELLOW}  If the error is AccessDenied or UnrecognizedClientException on the global table and this is the"
+    echo -e "  account's first global table, DynamoDB's new replication role is not working yet. Wait about"
+    echo -e "  40 minutes, then run ./deploy-all.sh again: it picks up from here.${NC}"
+    exit 1
 fi
 TABLE_NAME=$(stack_output "$ORDERS_STACK" TableName)
 FUNCTION_NAME=$(stack_output "$ORDERS_STACK" FunctionName)

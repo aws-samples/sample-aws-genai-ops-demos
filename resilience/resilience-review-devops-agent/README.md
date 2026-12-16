@@ -283,6 +283,7 @@ run (three scenarios, asked before and after rollback). The Lab shows the month'
 |---|---|
 | `No default recovery Region for <region>` at synth | The primary Region has no entry in `cdk/lib/recovery-region.ts`: pass `--recovery-region <region>` (same partition) |
 | Orders stack fails on the replica | The recovery Region is not enabled in the account, or a table named `resilience-review-orders` already exists there. Enable the Region or use `--project-name` |
+| Orders stack fails on the replica with `AccessDenied` or `UnrecognizedClientException`, first deploy in a new account | DynamoDB's replication role (`AWSServiceRoleForDynamoDBReplication`) is new, and CloudFormation can be refused for many minutes after it is created. `deploy-all` creates the role at the start; wait about 40 minutes and run it again |
 | Skill registration fails on the agent type | Re-run with `--skill-agent-types GENERIC` |
 | The gate check stops the deploy | CloudFront did not return the Basic Auth 401. Check the `BasicAuth` CloudFront Function of the Lab stack; the site is not uploaded until it does |
 | A card reads "Injected outside the Lab" | Something changed point-in-time recovery, the endpoint or the tag outside the Lab. **Rollback** reverts it directly |

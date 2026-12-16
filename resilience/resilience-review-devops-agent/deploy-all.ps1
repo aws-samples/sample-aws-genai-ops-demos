@@ -67,6 +67,18 @@ $env:AWS_REGION = $region
 $env:AWS_DEFAULT_REGION = $region
 Write-Host "  Deploy region: $region   Agent Space region: $agentRegion   Account: $accountId"
 
+# DynamoDB creates its replication role the first time an account builds a global table. Through
+# CloudFormation a role that new can be refused for many minutes (in a fresh Workshop Studio account
+# the replica failed with AccessDenied 6 minutes after the role was created, and worked 37 minutes
+# after). Create it now, so the clock starts early, and say what to do if step 2 fails.
+$ErrorActionPreference = "Continue"
+aws iam get-role --role-name AWSServiceRoleForDynamoDBReplication --no-cli-pager 2>$null | Out-Null
+if ($LASTEXITCODE -ne 0) {
+    aws iam create-service-linked-role --aws-service-name replication.dynamodb.amazonaws.com --no-cli-pager 2>$null | Out-Null
+    Write-Host "  Created the DynamoDB replication role (first global table in this account)."
+}
+$ErrorActionPreference = "Stop"
+
 function Get-StackOutput([string]$StackName, [string]$Key, [string]$StackRegion = $region) {
     $value = aws cloudformation describe-stacks --stack-name $StackName --region $StackRegion `
         --query "Stacks[0].Outputs[?OutputKey=='$Key'].OutputValue" --output text --no-cli-pager
@@ -104,7 +116,12 @@ if ($agentRegion -eq $region) {
 } else {
     & "..\..\shared\scripts\deploy-cdk.ps1" -CdkDirectory "cdk" -StackName $ordersStack -CdkContext $context
 }
-if ($LASTEXITCODE -ne 0) { exit 1 }
+if ($LASTEXITCODE -ne 0) {
+    Write-Host "  If the error is AccessDenied or UnrecognizedClientException on the global table and this is the" -ForegroundColor Yellow
+    Write-Host "  account's first global table, DynamoDB's new replication role is not working yet. Wait about" -ForegroundColor Yellow
+    Write-Host "  40 minutes, then run .\deploy-all.ps1 again: it picks up from here." -ForegroundColor Yellow
+    exit 1
+}
 $tableName = Get-StackOutput $ordersStack "TableName"
 $functionName = Get-StackOutput $ordersStack "FunctionName"
 $recoveryRegionDeployed = Get-StackOutput $ordersStack "RecoveryRegion"
