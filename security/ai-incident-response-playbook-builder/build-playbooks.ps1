@@ -162,7 +162,7 @@ Write-Host ""
 
 # ── Install Python dependencies ────────────────────────────────────────────────
 Write-Host "Installing Python dependencies..." -ForegroundColor Yellow
-pip install -q -r "$srcDir\requirements.txt" 2>&1 | Out-Null
+python -m pip install -q -r "$srcDir\requirements.txt" 2>&1 | Out-Null
 if ($LASTEXITCODE -ne 0) {
     Write-Host "  ❌ Failed to install Python dependencies" -ForegroundColor Red
     exit 1

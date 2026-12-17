@@ -175,7 +175,7 @@ echo ""
 
 # ── Install Python dependencies ────────────────────────────────────────────────
 echo "Installing Python dependencies..."
-pip install -q -r "$SRC_DIR/requirements.txt" 2>&1 > /dev/null
+python3 -m pip install -q -r "$SRC_DIR/requirements.txt" 2>&1 > /dev/null
 if [[ $? -ne 0 ]]; then
     echo "  ❌ Failed to install Python dependencies"
     exit 1

@@ -6,6 +6,7 @@ import os
 from datetime import datetime, timezone
 
 import boto3
+from botocore.exceptions import ClientError
 
 
 def discover_vpcs(ec2):
@@ -182,11 +183,18 @@ def discover_identity(iam):
     # Users and access keys
     users = []
     for user in iam.list_users().get("Users", []):
-        keys = iam.list_access_keys(UserName=user["UserName"]).get("AccessKeyMetadata", [])
-        active_keys = [k for k in keys if k.get("Status") == "Active"]
+        try:
+            keys = iam.list_access_keys(UserName=user["UserName"]).get("AccessKeyMetadata", [])
+            active_keys = len([k for k in keys if k.get("Status") == "Active"])
+        except ClientError as e:
+            # Some accounts deny this call for specific users (for example with an SCP).
+            # Record the count as unknown (None) and keep scanning the other users.
+            if e.response.get("Error", {}).get("Code") != "AccessDenied":
+                raise
+            active_keys = None
         users.append({
             "UserName": user["UserName"],
-            "ActiveAccessKeys": len(active_keys),
+            "ActiveAccessKeys": active_keys,
         })
 
     return {
@@ -195,7 +203,7 @@ def discover_identity(iam):
         "total_roles": len(roles),
         "total_users": len(users),
         "overprivileged_roles": [r["RoleName"] for r in roles if r["AdminPolicies"]],
-        "long_lived_access_keys": sum(u["ActiveAccessKeys"] for u in users),
+        "long_lived_access_keys": sum(u["ActiveAccessKeys"] or 0 for u in users),
     }
 
 
