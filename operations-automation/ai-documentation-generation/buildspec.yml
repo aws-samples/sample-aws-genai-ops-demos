@@ -25,7 +25,7 @@ phases:
       # Create configuration file with custom context from file
       - |
         cat > transform-config.yaml << EOF
-        transformationName: "AWS/early-access-comprehensive-codebase-analysis"
+        transformationName: "AWS/comprehensive-codebase-analysis"
         codeRepositoryPath: "."
         buildCommand: "npm run build || echo 'No build command available'"
         additionalPlanContext: |
@@ -41,7 +41,7 @@ phases:
       - echo "Running enhanced AWS-managed transformation with custom context..."
       # Change to target-repo and run Transform with configuration
       # NOTE: cd persists across commands in CodeBuild, affecting post_build too
-      - cd target-repo && atx custom def exec -n "AWS/early-access-comprehensive-codebase-analysis" -p "." -x -t -d --configuration file://../transform-config.yaml
+      - cd target-repo && atx custom def exec -n "AWS/comprehensive-codebase-analysis" -p "." -x -t -d --configuration file://../transform-config.yaml
       - echo "Enhanced AWS Transform completed"
       - ls -la
 
@@ -50,5 +50,5 @@ phases:
       - export PATH="/root/.local/bin:$PATH"
       - echo "Uploading documentation to S3..."
       # We're still in target-repo directory from build phase
-      - aws s3 cp Documentation/ s3://$OUTPUT_BUCKET/documentation/$JOB_ID/ --recursive
+      - aws s3 cp ATXDocumentation/ s3://$OUTPUT_BUCKET/documentation/$JOB_ID/ --recursive
       - echo "Documentation uploaded to s3://$OUTPUT_BUCKET/documentation/$JOB_ID/"

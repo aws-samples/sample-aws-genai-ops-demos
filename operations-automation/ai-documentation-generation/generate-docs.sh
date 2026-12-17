@@ -215,7 +215,7 @@ if [ "$WAIT_CHOICE" = "y" ] || [ "$WAIT_CHOICE" = "Y" ]; then
   echo ""
   echo -e "\033[0;33mWaiting for build to complete...\033[0m"
   echo -e "\033[0;90mYou can press Ctrl+C to cancel and download later using:\033[0m"
-  echo "  aws s3 cp s3://$OUTPUT_BUCKET/documentation/$JOB_ID/ ./generated-docs --recursive"
+  echo "  aws s3 cp s3://$OUTPUT_BUCKET/documentation/$JOB_ID/ ./generated-docs-$JOB_ID --recursive"
   echo ""
   
   # Poll for build completion
@@ -265,9 +265,14 @@ if [ "$WAIT_CHOICE" = "y" ] || [ "$WAIT_CHOICE" = "Y" ]; then
     else
       echo -e "\033[0;31mFailed to download documentation\033[0m"
     fi
+  else
+    echo ""
+    echo -e "\033[0;33mRead the build log to see why it failed:\033[0m"
+    echo "  aws logs tail /aws/codebuild/$PROJECT_NAME --log-stream-names ${BUILD_ID#*:} --since 3h --region $CURRENT_REGION"
+    exit 1
   fi
 else
   echo ""
   echo -e "\033[0;33mTo download documentation later (after build completes):\033[0m"
-  echo "  aws s3 cp s3://$OUTPUT_BUCKET/documentation/$JOB_ID/ ./generated-docs --recursive"
+  echo "  aws s3 cp s3://$OUTPUT_BUCKET/documentation/$JOB_ID/ ./generated-docs-$JOB_ID --recursive"
 fi

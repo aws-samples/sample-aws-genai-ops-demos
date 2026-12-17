@@ -4,7 +4,7 @@ Generate comprehensive technical documentation from any codebase using AWS Trans
 
 ## How It Works
 
-This demo uses AWS Transform's `AWS/early-access-comprehensive-codebase-analysis` transformation with custom `additionalPlanContext` to:
+This demo uses AWS Transform's `AWS/comprehensive-codebase-analysis` transformation with custom `additionalPlanContext` to:
 - **Leverage AWS expertise**: Uses AWS-managed transformation logic for deep technical analysis
 - **Add organizational guidance**: Provides custom instructions based on your organization's guidelines and preferences for documentation structure and priorities
 - **Enable customization**: Allows you to modify the guidance without changing transformation logic

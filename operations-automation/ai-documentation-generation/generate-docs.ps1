@@ -213,7 +213,7 @@ if ($waitChoice -eq "y" -or $waitChoice -eq "Y") {
     Write-Host ""
     Write-Host "Waiting for build to complete..." -ForegroundColor Yellow
     Write-Host "You can press Ctrl+C to cancel and download later using:" -ForegroundColor Gray
-    Write-Host "  aws s3 cp s3://$outputBucket/documentation/$jobId/ ./generated-docs --recursive" -ForegroundColor Gray
+    Write-Host "  aws s3 cp s3://$outputBucket/documentation/$jobId/ ./generated-docs-$jobId --recursive" -ForegroundColor Gray
     Write-Host ""
     
     # Poll for build completion
@@ -261,9 +261,14 @@ if ($waitChoice -eq "y" -or $waitChoice -eq "Y") {
         } else {
             Write-Host "Failed to download documentation" -ForegroundColor Red
         }
+    } else {
+        Write-Host ""
+        Write-Host "Read the build log to see why it failed:" -ForegroundColor Yellow
+        Write-Host "  aws logs tail /aws/codebuild/$projectName --log-stream-names $($buildResult.Split(':')[-1]) --since 3h --region $currentRegion" -ForegroundColor Gray
+        exit 1
     }
 } else {
     Write-Host ""
     Write-Host "To download documentation later (after build completes):" -ForegroundColor Yellow
-    Write-Host "  aws s3 cp s3://$outputBucket/documentation/$jobId/ ./generated-docs --recursive" -ForegroundColor Gray
+    Write-Host "  aws s3 cp s3://$outputBucket/documentation/$jobId/ ./generated-docs-$jobId --recursive" -ForegroundColor Gray
 }

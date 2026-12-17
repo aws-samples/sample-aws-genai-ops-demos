@@ -73,8 +73,8 @@ The `DocumentationGeneratorStack` deploys all required infrastructure:
 
 ### 4. AWS Transform Integration
 - **CLI**: Installed via `https://desktop-release.transform.us-east-1.api.aws/install.sh`
-- **Transformation**: `AWS/early-access-comprehensive-codebase-analysis`
-- **Execution**: `atx custom def exec -n "AWS/early-access-comprehensive-codebase-analysis" -p "." -x -t`
+- **Transformation**: `AWS/comprehensive-codebase-analysis`
+- **Execution**: `atx custom def exec -n "AWS/comprehensive-codebase-analysis" -p "." -x -t`
 - **Output**: Comprehensive technical documentation in markdown format
 
 ## Build Phases
