@@ -1,5 +1,5 @@
-# AI-Assisted Security Triage for AWS: Prowler, Bedrock and DevOps Agent
-*Continuous security scanning of your AWS account with [Prowler](https://github.com/prowler-cloud/prowler), AI-generated remediation playbooks via Amazon Bedrock (Nova Lite 2), and automated incident response through AWS DevOps Agent — all surfaced in a React dashboard.*
+# AI-Assisted Security Triage for AWS: Prowler, Bedrock and AWS Ops Agent
+*Continuous security scanning of your AWS account with [Prowler](https://github.com/prowler-cloud/prowler), AI-generated remediation playbooks via Amazon Bedrock (Nova Lite 2), and automated incident response through AWS Ops Agent — all surfaced in a React dashboard.*
 
 ## Overview
 
@@ -8,17 +8,17 @@ Most AWS security posture tooling stops at "here's a list of 5,000 findings, goo
 1. **Scan** — a scheduled (and on-demand) [Prowler](https://github.com/prowler-cloud/prowler) ECS Fargate task runs against your AWS account, emitting OCSF JSON and ASFF findings to S3 and Security Hub.
 2. **Ingest** — an S3 event fires a Lambda that upserts every finding into DynamoDB and triages by severity.
 3. **Contextualize (on demand)** — from the dashboard, one click on a finding calls **Amazon Nova Lite 2** via the Bedrock Converse API and produces a status-aware markdown playbook (Impact / Root cause / Remediation steps with CLI + CDK snippets for FAIL; hardening or review playbooks for PASS / MANUAL).
-4. **Dispatch (on demand)** — one click publishes the finding to SNS. A HMAC-SHA256-signing Lambda forwards it to your [AWS DevOps Agent](https://aws.amazon.com/devops-agent/) webhook with the Bedrock playbook embedded, so the agent starts its investigation with a remediation proposal in hand. Flip the `autoInvestigate` CDK context to `true` to fan out automatically on every CRITICAL/HIGH finding instead.
+4. **Dispatch (on demand)** — one click publishes the finding to SNS. A HMAC-SHA256-signing Lambda forwards it to your [AWS Ops Agent](https://aws.amazon.com/devops-agent/) webhook with the Bedrock playbook embedded, so the agent starts its investigation with a remediation proposal in hand. Flip the `autoInvestigate` CDK context to `true` to fan out automatically on every CRITICAL/HIGH finding instead.
 5. **Explore** — a React/Cloudscape dashboard (CloudFront + S3 + Cognito) lets you browse findings, read the AI playbook, stream the agent's investigation journal in real time, trigger scans on-demand, bulk-dispatch or bulk-generate insights for groups of findings, and suppress false positives with a reason stored in DynamoDB.
 
-In addition, the dashboard ships a **⌘K command palette**, URL-synced filters, keyboard shortcuts, a dedicated **Investigations page** listing every DevOps Agent task dispatched from the demo, and copy-paste-ready **seeded DevOps Agent Skills** (AWS Security Remediator + Compliance Framework Translator) that line up 1:1 with the agent's Create skill form (Name, Description, Agent Type, Instructions). A **CloudWatch dashboard** is auto-provisioned as part of the deploy to surface Lambda / Bedrock / DynamoDB / Fargate health in one pane.
+In addition, the dashboard ships a **⌘K command palette**, URL-synced filters, keyboard shortcuts, a dedicated **Investigations page** listing every AWS Ops Agent task dispatched from the demo, and copy-paste-ready **seeded AWS Ops Agent Skills** (AWS Security Remediator + Compliance Framework Translator) that line up 1:1 with the agent's Create skill form (Name, Description, Agent Type, Instructions). A **CloudWatch dashboard** is auto-provisioned as part of the deploy to surface Lambda / Bedrock / DynamoDB / Fargate health in one pane.
 
 ## At a Glance
 
 - **Duration**: ~8 min deployment (CDK + one CodeBuild to build the Prowler image) + ~3-10 min for the first scan
 - **Difficulty**: Intermediate
 - **Target Audience**: Security Engineers, Cloud SecOps, DevOps Engineers, SREs
-- **Key Technologies**: Prowler, AWS DevOps Agent, Amazon Bedrock (Nova Lite 2), Amazon ECS Fargate, AWS Lambda, Amazon Cognito, CloudFront, AWS CDK (TypeScript)
+- **Key Technologies**: Prowler, AWS Ops Agent, Amazon Bedrock (Nova Lite 2), Amazon ECS Fargate, AWS Lambda, Amazon Cognito, CloudFront, AWS CDK (TypeScript)
 - **Estimated Cost**: ~$1/day idle, ~$0.50 per on-demand scan + Bedrock usage per finding you click "Generate AI Insights" on (see [Cost](#cost))
 
 ## Why not just a third-party CSPM?
@@ -29,13 +29,13 @@ This demo doesn't replace commercial CSPMs — it shows what's possible when you
 |---|---|---|
 | Compliance frameworks | 8+ (HIPAA, GDPR, SOC 2, ISO 27001, NIST, CIS, PCI, FSBP) | Varies (typically 5-10, often behind a paywall) |
 | Remediation guidance | AI-generated playbook with CLI + CDK code, tailored per finding | Static runbooks or generic fix suggestions |
-| Autonomous investigation | DevOps Agent dispatches, investigates, reports back | None (some offer ticket creation, not investigation) |
+| Autonomous investigation | AWS Ops Agent dispatches, investigates, reports back | None (some offer ticket creation, not investigation) |
 | Data residency | 100% in your AWS account — no data leaves | Findings sent to vendor SaaS (data sovereignty concern) |
 | Cost model | Pay-per-use AWS primitives (~$0.50/scan + Bedrock tokens) | Per-asset/month licensing ($5-15/workload/month typical) |
 | Customization | Full source — modify checks, prompts, UI, agent skills | Limited to vendor's extension model |
 | Security Hub integration | Prowler `-S` flag sends ASFF findings natively | Some support ASFF export |
 
-**The positioning:** "This shows what's possible when you add Bedrock + DevOps Agent on top of Prowler — going from 'you have a problem' to 'here's how to fix it in 30 seconds,' without sending your security data to a third party."
+**The positioning:** "This shows what's possible when you add Bedrock + AWS Ops Agent on top of Prowler — going from 'you have a problem' to 'here's how to fix it in 30 seconds,' without sending your security data to a third party."
 
 ## Interactive Demo
 
@@ -52,10 +52,10 @@ Five stages, all inside the customer AWS account:
 - **Scan** — an ECS Fargate Prowler task runs on a schedule or on demand, writing OCSF JSON findings to S3 and ASFF findings to Security Hub (via the `-S` flag).
 - **Ingest** — an S3 ObjectCreated event triggers the `ingest-findings` Lambda, which parses OCSF and upserts every finding into DynamoDB, indexed by severity and status for fast dashboard queries.
 - **Contextualize** — on demand from the dashboard, the `remediation-context` Lambda calls Amazon Bedrock Nova Lite 2 via the Converse API and produces a status-aware markdown playbook (Impact, Root cause, Remediation steps with bash and CDK v2 snippets for FAIL; hardening or review playbooks for PASS / MANUAL).
-- **Dispatch** — clicking _Investigate_ publishes the finding to SNS, which triggers an HMAC-SHA256-signing Lambda that POSTs the incident (with the Bedrock playbook embedded) to the AWS DevOps Agent webhook. The dashboard then polls the agent's backlog tasks and journal records back through SigV4 so you can watch the investigation in real time.
+- **Dispatch** — clicking _Investigate_ publishes the finding to SNS, which triggers an HMAC-SHA256-signing Lambda that POSTs the incident (with the Bedrock playbook embedded) to the AWS Ops Agent webhook. The dashboard then polls the agent's backlog tasks and journal records back through SigV4 so you can watch the investigation in real time.
 - **Explore** — a React/Cloudscape dashboard (CloudFront + S3 + OAC) authenticates via Cognito User Pool + Identity Pool and calls an IAM-authenticated Lambda Function URL over SigV4. Six pages: Dashboard, Findings, Finding Detail, Compliance, Cost, Investigations. Scan history is enumerated from S3 `raw-reports/{scan_id}/` prefixes (the authoritative audit trail — the DynamoDB table is overwritten each scan).
 
-See [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) for the detailed architecture, including the VPC design, IAM roles, the cost-events subsystem, and the full bi-directional DevOps Agent integration.
+See [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) for the detailed architecture, including the VPC design, IAM roles, the cost-events subsystem, and the full bi-directional AWS Ops Agent integration.
 
 ## Prerequisites
 
@@ -68,7 +68,7 @@ See [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) for the detailed architecture
   npx cdk bootstrap aws://<account-id>/<region>
   ```
 - **Bedrock model access** — enable **Amazon Nova Lite 2** in your region via the Bedrock console (Model access > Manage model access). The demo defaults to the global inference profile `global.amazon.nova-2-lite-v1:0`, which routes to the closest supported region automatically; the base model must be enabled in the regions the profile covers (the console lets you enable them in one click).
-- **AWS DevOps Agent** is available in `us-east-1`, `us-west-2`, and `eu-west-1`. If your infrastructure region is different, set `DEVOPS_AGENT_REGION` before deploying.
+- **AWS Ops Agent** is available in `us-east-1`, `us-west-2`, and `eu-west-1`. If your infrastructure region is different, set `DEVOPS_AGENT_REGION` before deploying.
 
 ## Quick Start
 
@@ -98,7 +98,7 @@ bash deploy-all.sh          # macOS / Linux
 The script walks through:
 
 1. Prerequisites check (region, CDK, AWS CLI version, zip)
-2. **Interactive DevOps Agent setup** — creates the Agent Space + IAM roles, prompts you to generate a webhook URL and secret in the DevOps Agent console, then captures them and live-patches both Lambdas (trigger + dashboard-api) with the webhook URL, HMAC secret, and Space ID
+2. **Interactive AWS Ops Agent setup** — creates the Agent Space + IAM roles, prompts you to generate a webhook URL and secret in the AWS Ops Agent console, then captures them and live-patches both Lambdas (trigger + dashboard-api) with the webhook URL, HMAC secret, and Space ID
 3. Deploys 7 CDK stacks (everything except frontend): Data, Auth, DevOpsAgent, Scanner, Ingest, Api, Observability
 4. Builds the Prowler container image via CodeBuild and pushes to ECR
 5. Rebuilds the React dashboard with the CDK outputs baked in
@@ -138,7 +138,7 @@ aws cognito-idp admin-set-user-password \
 2. On **Dashboard**, click **Run scan now**. The Fargate task starts; first-time pulls of the Prowler image take ~90s.
 3. Findings arrive in 3-10 minutes depending on account size.
 4. Open **Findings** → click any CRITICAL/HIGH item → press **Generate AI Insights** to produce the Bedrock-generated playbook on demand (shown in the Overview tab).
-5. From the same finding, press **Investigate with DevOps Agent** to dispatch a single incident to the Agent. The Investigation tab streams backlog task status and journal records live; the Agent Operator console shows the full reasoning trace.
+5. From the same finding, press **Investigate with AWS Ops Agent** to dispatch a single incident to the Agent. The Investigation tab streams backlog task status and journal records live; the Agent Operator console shows the full reasoning trace.
 
 ## CDK Stacks
 
@@ -214,7 +214,7 @@ prowler-security-findings-agent/
 
 This demo was built to slot cleanly next to the existing patterns:
 
-- **DevOps Agent webhook** (`cdk/lib/devops-agent-stack.ts` + `cdk/lambda/devops-agent-trigger/index.py`) is an adaptation of [`observability/eks-investigation-devops-agent`](../../observability/eks-investigation-devops-agent/), replacing CloudWatch-alarm payloads with Prowler OCSF findings.
+- **AWS Ops Agent webhook** (`cdk/lib/devops-agent-stack.ts` + `cdk/lambda/devops-agent-trigger/index.py`) is an adaptation of [`observability/eks-investigation-devops-agent`](../../observability/eks-investigation-devops-agent/), replacing CloudWatch-alarm payloads with Prowler OCSF findings.
 - **React/Cloudscape dashboard** follows [`operations-automation/ai-lambda-runtime-migration`](../../operations-automation/ai-lambda-runtime-migration/): Cognito User Pool → Identity Pool → SigV4 → IAM-authorized Lambda Function URL (instead of AgentCore Runtime).
 - **Shared tooling**: `shared/scripts/check-prerequisites.sh` and `shared/utils/aws-utils.sh` are used verbatim for region detection and prereq validation.
 
@@ -239,9 +239,9 @@ All costs approximate, `us-east-1` pricing.
 - **Nova Lite 2 remediation** (Converse API, 1 call per finding you click "Generate AI Insights" on): ~$0.0002–0.001 per finding depending on OCSF size
 - CodeBuild: only runs on image rebuilds
 
-### DevOps Agent usage
+### AWS Ops Agent usage
 
-Per the [DevOps Agent pricing](https://aws.amazon.com/devops-agent/pricing/) — charged per investigation hour. The webhook simply enqueues incidents; cost depends on how much the agent actually investigates.
+Per the [AWS Ops Agent pricing](https://aws.amazon.com/devops-agent/pricing/) — charged per investigation hour. The webhook simply enqueues incidents; cost depends on how much the agent actually investigates.
 
 ## Cleanup
 
@@ -250,7 +250,7 @@ bash scripts/cleanup.sh        # macOS / Linux
 ./scripts/cleanup.ps1          # Windows
 ```
 
-Destroys all 8 stacks in reverse dependency order and (after confirmation) deletes the DevOps Agent Space and its IAM roles.
+Destroys all 8 stacks in reverse dependency order and (after confirmation) deletes the AWS Ops Agent Space and its IAM roles.
 
 ## Troubleshooting
 
@@ -259,7 +259,7 @@ Destroys all 8 stacks in reverse dependency order and (after confirmation) delet
 | `The provided model identifier is invalid` or `isn't supported` when calling Converse | Model access not enabled in the inference-profile regions | Enable Nova Lite 2 in Bedrock console > Model access > Manage across the regions the selected profile covers (the `global.*` profile spans all supported regions — the console has a one-click enable). |
 | CodeBuild fails to pull `toniblyx/prowler` | Docker Hub rate limits | Re-run `bash scripts/build-scanner-image.sh`; or switch to an ECR Public mirror in `scanner/Dockerfile`. |
 | Fargate task fails with `AccessDenied` on S3 | Bucket region mismatch | Confirm `RawReportsBucket` is in the same region as the scanner task; rerun `deploy-all.sh`. |
-| DevOps Agent never receives incidents | Webhook URL/secret still placeholders | Run `bash scripts/setup-devops-agent.sh` — it live-updates the deployed Lambda and Secrets Manager. |
+| AWS Ops Agent never receives incidents | Webhook URL/secret still placeholders | Run `bash scripts/setup-devops-agent.sh` — it live-updates the deployed Lambda and Secrets Manager. |
 | Dashboard returns 403 calling the API | Authenticated role missing `lambda:InvokeFunctionUrl` | Redeploy `ProwlerSecurityApi-{region}` and `ProwlerSecurityAuth-{region}`. |
 | Investigations tab shows "Space ID not set" after a `cdk deploy` | CDK context lost when deploying without `-c devOpsAgentSpaceId=...` (CDK rewrote the Lambda env var to `""`) | Re-run `bash scripts/setup-devops-agent.sh` to live-patch the dashboard-api + trigger Lambdas, or always pass the `-c devOpsAgent*` flags to `cdk deploy`. |
 | `SSM parameter /cdk-bootstrap/... not found` | CDK not bootstrapped | `npx cdk bootstrap aws://<account>/<region>` once. |
@@ -268,7 +268,7 @@ Destroys all 8 stacks in reverse dependency order and (after confirmation) delet
 
 ### Why direct Converse (Nova Lite 2) instead of AgentCore Runtimes?
 
-The [`ai-lambda-runtime-migration`](../../operations-automation/ai-lambda-runtime-migration/) demo is the canonical example of multi-step AgentCore Runtimes. Here, the "agent" loop is already provided by AWS DevOps Agent itself — Bedrock's role is a single contextualization step per finding. A Converse API call with a constrained system prompt is the cheaper, lower-latency option.
+The [`ai-lambda-runtime-migration`](../../operations-automation/ai-lambda-runtime-migration/) demo is the canonical example of multi-step AgentCore Runtimes. Here, the "agent" loop is already provided by AWS Ops Agent itself — Bedrock's role is a single contextualization step per finding. A Converse API call with a constrained system prompt is the cheaper, lower-latency option.
 
 ### Why a Lambda Function URL (not API Gateway)?
 

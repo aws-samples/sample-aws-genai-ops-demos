@@ -2,7 +2,7 @@
 
 ## Overview
 
-This solution supports multi-account AWS Organizations deployments using a **hybrid agent space routing** strategy. Health events from member accounts are automatically routed to the correct DevOps Agent space for investigation, and notifications are sent to the appropriate account's alternate contacts.
+This solution supports multi-account AWS Organizations deployments using a **hybrid agent space routing** strategy. Health events from member accounts are automatically routed to the correct AWS Ops Agent space for investigation, and notifications are sent to the appropriate account's alternate contacts.
 
 ## Architecture: Hybrid Agent Space Routing
 
@@ -82,7 +82,7 @@ Deploy in the management account or a delegated admin account:
 npx ts-node scripts/setup-wizard.ts
 ```
 
-The setup wizard deploys the DevOps Agent Space stack (creating the shared space's webhook automatically), then the main stack, threading the webhook URL and Secrets Manager secret ARN through as CDK context. For manual deployment, see [README.md § Manual CDK Deployment](../README.md#manual-cdk-deployment) for the full two-stack sequence; in short:
+The setup wizard deploys the AWS Ops Agent Space stack (creating the shared space's webhook automatically), then the main stack, threading the webhook URL and Secrets Manager secret ARN through as CDK context. For manual deployment, see [README.md § Manual CDK Deployment](../README.md#manual-cdk-deployment) for the full two-stack sequence; in short:
 
 ```bash
 cd infrastructure/cdk
@@ -120,7 +120,7 @@ aws dynamodb put-item \
 | Attribute | Type | Required | Description |
 |-----------|------|----------|-------------|
 | `accountId` | String (PK) | Yes | AWS account ID (12 digits) |
-| `webhookUrl` | String | Yes | DevOps Agent webhook URL for this space |
+| `webhookUrl` | String | Yes | AWS Ops Agent webhook URL for this space |
 | `webhookSecret` | String | Yes | HMAC secret for webhook authentication |
 | `spaceName` | String | No | Human-readable name for logging |
 | `description` | String | No | Why this account has a dedicated space |
@@ -173,7 +173,7 @@ aws events put-targets \
   }]'
 ```
 
-## DevOps Agent Space Configuration
+## AWS Ops Agent Space Configuration
 
 ### Shared Space (Recommended Default)
 
@@ -231,7 +231,7 @@ Dedicated Agent Spaces for specific accounts:
 |-----------|---------------|----------------------------|
 | DynamoDB (agent spaces table) | ~$0 | ~$0 (minimal reads) |
 | Lambda (additional API calls) | ~$0 | ~$0.50/month |
-| DevOps Agent (per space) | Included | Included per space |
+| AWS Ops Agent (per space) | Included | Included per space |
 | EventBridge (cross-account) | ~$0 | ~$1/month |
 | **Additional cost** | **$0** | **~$1.50/month** |
 

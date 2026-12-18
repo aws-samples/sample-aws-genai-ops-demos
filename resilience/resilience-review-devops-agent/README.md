@@ -3,7 +3,7 @@
 Most teams that ask "how do we survive a disaster?" have a replica somewhere and call it DR.
 This demo stands up a small serverless orders API whose data and secret are already
 replicated to a second Region, opens one resilience gap at a time on demand, and lets AWS
-Ops Agent (formerly AWS DevOps Agent) review the workload in Chat with the
+Ops Agent (formerly AWS Ops Agent) review the workload in Chat with the
 [`resilience-review`](https://github.com/aws/tools-for-devops-agent/tree/main/skills/resilience-review)
 skill from the Agent Tools repository loaded. The skill separates the four failure scenarios
 (single node, Availability Zone, Region, bad data), says where the workload stands for each,

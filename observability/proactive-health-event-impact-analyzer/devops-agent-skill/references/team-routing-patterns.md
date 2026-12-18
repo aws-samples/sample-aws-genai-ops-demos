@@ -53,7 +53,7 @@ When **no team routing configuration** is found (empty teams table or no matchin
 
 ### When Default Routing Activates
 - No entries in the `health-analyzer-teams` DynamoDB table
-- DevOps Agent investigation findings don't include `owningTeam` fields
+- AWS Ops Agent investigation findings don't include `owningTeam` fields
 - Team IDs from findings don't match any entries in the teams table
 
 ### Notification Content Differences

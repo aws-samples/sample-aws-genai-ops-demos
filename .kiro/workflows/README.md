@@ -20,7 +20,7 @@ asking Kiro in the parent chat, or `/workflow run <name> --<input> "value"` in t
 
 ## devops-agent-demo
 
-Builds a demo of one AWS DevOps Agent capability the way
+Builds a demo of one AWS Ops Agent capability the way
 [`native-agent-demo-guide.md`](../steering/native-agent-demo-guide.md) prescribes, with the
 guide's phases as steps and its reviews done by agents that did not write the code.
 
@@ -40,7 +40,7 @@ analyse ─► pause: the builder answers the forks in the parent chat
 | `code-review` | `semantic_reviewer` (bundled) | `code-review.md` with a VERDICT line |
 | `build-aggregate` | `wf-review-aggregator` (bundled) | `build-review.json`; APPROVED stops the loop |
 | `deploy` | `devops-agent-demo-deployer` (runs `deploy-all.ps1`, records outputs, never destroys) | `deployment.json` (Lab URL, demo credentials, Agent Space id) |
-| `observe` | `devops-agent-demo-observer` (Lab API + DevOps Agent MCP) | rewrites `withCapability` with the agent's words; `observation.md/.json` |
+| `observe` | `devops-agent-demo-observer` (Lab API + AWS Ops Agent MCP) | rewrites `withCapability` with the agent's words; `observation.md/.json` |
 | `final-review` | `devops-agent-demo-steering-reviewer` | `final-review.md/.json`; NOT OBSERVED is blocking |
 
 Inputs: `capability` (name in the Agent Tools repository), `capability_kind`
@@ -53,7 +53,7 @@ steering. Publishing stays a human decision; when you want a PR, hand the branch
 bundled `publish-pr` recipe.
 
 Costs: the deploy step takes about an hour and leaves a demo running (~$5/day for the FSx
-shape); the observe step spends DevOps Agent time (about $0.10 per chat review, $0.50 per
+shape); the observe step spends AWS Ops Agent time (about $0.10 per chat review, $0.50 per
 investigation). Each step is its own agent session, so a run uses more credits than one
 long conversation; that is the price of reviews that are never skipped.
 

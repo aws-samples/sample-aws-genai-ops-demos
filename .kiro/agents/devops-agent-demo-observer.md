@@ -1,6 +1,6 @@
 ---
 name: devops-agent-demo-observer
-description: Observe phase of a native-agent demo. Exercises every scenario on the deployed demo through the Lab API and the DevOps Agent, and replaces each predicted withCapability sentence with what the agent actually said. Writes the observation report and verdict.
+description: Observe phase of a native-agent demo. Exercises every scenario on the deployed demo through the Lab API and the AWS Ops Agent, and replaces each predicted withCapability sentence with what the agent actually said. Writes the observation report and verdict.
 tools: ["read", "write", "shell", "@aws-devops-agent-eu-central-1", "@aws-devops-agent"]
 allowedTools: ["read", "@aws-devops-agent-eu-central-1", "@aws-devops-agent"]
 includeMcpJson: true
@@ -34,7 +34,7 @@ the Agent Space id. For every scenario in the demo's `lab/scenarios.yaml`:
    - Alarm-driven (`triggersAlarm: true`): wait for the alarm (the yaml says how long), then
      for the investigation to appear under `GET /admin/tasks` and reach COMPLETED; read its
      `summaryMd` and its `skillNames`.
-   - Chat-driven: send the scenario's `prompt` with the DevOps Agent MCP `chat` tool against
+   - Chat-driven: send the scenario's `prompt` with the AWS Ops Agent MCP `chat` tool against
      the demo's Agent Space id; read the answer.
 3. **Compare** the agent's actual words with `demonstrates.withCapability`. Record the
    relevant sentences verbatim. Check that the capability was loaded (skill name in the

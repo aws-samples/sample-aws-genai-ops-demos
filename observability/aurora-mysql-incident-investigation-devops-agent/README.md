@@ -1,10 +1,10 @@
-# Aurora MySQL Incident Investigation with Business Context (AWS DevOps Agent)
+# Aurora MySQL Incident Investigation with Business Context (AWS Ops Agent)
 
 A connection storm on an Aurora MySQL writer is easy to diagnose from metrics. Knowing who it
 hurts, what each minute costs and whether anyone has to be notified is harder, and that
 knowledge usually lives in tags, change history and people's heads. This demo stands up one
 Aurora MySQL cluster whose tags carry that business metadata, starts a real connection storm
-or changes the tags on demand, and lets AWS DevOps Agent investigate with the
+or changes the tags on demand, and lets AWS Ops Agent investigate with the
 [`aurora-incident-business-context`](https://github.com/aws/tools-for-devops-agent/tree/main/skills/aurora-incident-business-context)
 skill from the Agent Tools repository loaded. The skill tells the agent where business
 evidence lives (tags, CloudTrail, AWS Config) and to report only what that evidence supports:
@@ -22,7 +22,7 @@ nothing is tagged.
 | **Lab** | Inject, watch, roll back from a CloudFront-hosted control room; every injection auto-reverts |
 | **Deploy time** | 14 minutes measured (database stack 468 s) with the Agent Space stack already deployed and unchanged; a full fresh deploy was not timed |
 | **Running cost** | About $2.35 per day plus agent time (see [Cost](#cost)) |
-| **Region** | Built and documented for `us-east-1`; any region where AWS DevOps Agent is available works |
+| **Region** | Built and documented for `us-east-1`; any region where AWS Ops Agent is available works |
 
 ## Interactive Demo
 
@@ -77,7 +77,7 @@ environment). The builder's answers at each fork, recorded so the next presenter
   The `withCapability` statements were observed on 2026-11-18; if the skill changes, re-check them.
   Agent output shown was recorded with skill commit `2f3e44ee`. Newer versions may word it differently.
 - **CDK in `cdk/`, not `infrastructure/cdk/`.** The contributor guide's layout shows
-  `infrastructure/cdk/`; this demo keeps `cdk/` to match the other AWS DevOps Agent demos
+  `infrastructure/cdk/`; this demo keeps `cdk/` to match the other AWS Ops Agent demos
   (`observability/eks-investigation-devops-agent`, `resilience/fsx-windows-sla-review-devops-agent`).
 
 ## The scenarios
@@ -127,9 +127,9 @@ The cost figures are the tags' values: demo data, not a benchmark.
 ## Prerequisites
 
 - An AWS account with administrator access, in a region where
-  [AWS DevOps Agent is available](https://docs.aws.amazon.com/devopsagent/latest/userguide/about-aws-devops-agent-supported-regions.html)
+  [AWS Ops Agent is available](https://docs.aws.amazon.com/devopsagent/latest/userguide/about-aws-devops-agent-supported-regions.html)
   (this demo was built for `us-east-1`; set `DEVOPS_AGENT_REGION` to host the Agent Space elsewhere)
-- AWS CLI 2.34.64+ (the DevOps Agent Asset API the skill registration uses), Node.js 20+,
+- AWS CLI 2.34.64+ (the AWS Ops Agent Asset API the skill registration uses), Node.js 20+,
   Python 3.12+ with pip (the Lambda bundles are pip-installed at synth time), Git
 - Outbound HTTPS from the machine that runs the scripts to `github.com` (the skill) and to
   `truststore.pki.rds.amazonaws.com`: every synth, including the one `destroy-all` runs, downloads
@@ -237,7 +237,7 @@ durable engine runs each injection as one execution (inject → wait for a rollb
 "is it injected" is read from the live environment (the cluster's tags, the load function's
 reserved concurrency, DatabaseConnections, the alarm), never from a stored flag; one scenario
 runs at a time (a second inject gets HTTP 409); the agent's tasks and spend come from the
-DevOps Agent data plane.
+AWS Ops Agent data plane.
 
 The storm's on/off switch is the load function's reserved concurrency: 0 at deploy (nothing can
 run), 2 while a storm is on (one invocation holds the connections, the next takes over before
@@ -262,7 +262,7 @@ The demo does not deploy from this folder alone; deploy from a full clone.
 
 | File | Used by | For |
 |---|---|---|
-| `shared/scripts/check-prerequisites.ps1` / `.sh` | `deploy-all.*`, `destroy-all.*` | Tooling, credentials, region, DevOps Agent availability |
+| `shared/scripts/check-prerequisites.ps1` / `.sh` | `deploy-all.*`, `destroy-all.*` | Tooling, credentials, region, AWS Ops Agent availability |
 | `shared/scripts/deploy-cdk.ps1` / `.sh` | `deploy-all.*`, `destroy-all.*` | CDK bootstrap, dependencies, one stack per call |
 | `shared/devops-agent/agent-tools/deploy-skill.ps1` / `.sh` | `deploy-all.*` | Fetches the skill from `main`, builds the zip, registers it in the Agent Space (Asset API) |
 | `shared/devops-agent/agent-space/cdk/agent-space.ts` + `lambda/webhook-provisioner/` | `cdk/lib/agent-space-stack.ts` | `DevOpsAgentSpace`: roles, Agent Space, operator app, AWS association, webhook |
@@ -306,7 +306,7 @@ Approximate, `us-east-1` list prices, while the demo is deployed.
 | Interface endpoints | Secrets Manager and Lambda, one AZ each | \~$0.48 | \~$15 |
 | CloudFront, S3, Lambda, CloudWatch, Secrets Manager | Demo traffic, one alarm, two secrets | \~$0.10 | \~$3 |
 | **Infrastructure** | | **\~$2.35** | **\~$71** |
-| AWS DevOps Agent | Per agent-second, list price $0.0083/s (about $2.50-3 per investigation; the observed investigations ran 4.5-6 minutes) | usage | usage |
+| AWS Ops Agent | Per agent-second, list price $0.0083/s (about $2.50-3 per investigation; the observed investigations ran 4.5-6 minutes) | usage | usage |
 
 Running the GDPR scenario right after the storm can add a second agent run: in the observed
 run the GDPR alarm was attached to the storm's investigation, which ran again for about 2

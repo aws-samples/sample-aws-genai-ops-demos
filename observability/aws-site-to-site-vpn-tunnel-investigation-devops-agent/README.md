@@ -1,12 +1,12 @@
-# Intelligent Site-to-Site VPN Tunnel Investigation with AWS DevOps Agent
+# Intelligent Site-to-Site VPN Tunnel Investigation with AWS Ops Agent
 
-*Automated root-cause analysis and business-context enrichment for AWS Site-to-Site VPN tunnel failures — powered by AWS DevOps Agent.*
+*Automated root-cause analysis and business-context enrichment for AWS Site-to-Site VPN tunnel failures — powered by AWS Ops Agent.*
 
 ## Overview
 
 AWS Site-to-Site VPN tunnels fail for dozens of reasons — pre-shared key mismatches, IKE proposal incompatibilities, dead-peer-detection timeouts, BGP session drops, BGP route withdrawals, and subtle throughput degradation. When a tunnel goes down at 2 AM, an on-call engineer must sift through CloudWatch metrics, VPN tunnel logs, and IPsec configuration to find the root cause. That manual triage is slow, error-prone, and expensive.
 
-This demo deploys a fully self-contained VPN environment — two VPCs, a Libreswan/GoBGP customer gateway on Amazon Linux 2023, per-tunnel CloudWatch alarms, and a throughput alarm — then lets you inject 10 realistic failure scenarios and watch AWS DevOps Agent automatically investigate each one. The agent reads VPN tunnel logs, correlates CloudWatch metrics, identifies the root cause, and enriches its findings with business context from an MCP server that provides service dependency, cost impact, and compliance data.
+This demo deploys a fully self-contained VPN environment — two VPCs, a Libreswan/GoBGP customer gateway on Amazon Linux 2023, per-tunnel CloudWatch alarms, and a throughput alarm — then lets you inject 10 realistic failure scenarios and watch AWS Ops Agent automatically investigate each one. The agent reads VPN tunnel logs, correlates CloudWatch metrics, identifies the root cause, and enriches its findings with business context from an MCP server that provides service dependency, cost impact, and compliance data.
 
 What makes this demo unique: per-tunnel alarms ensure that even a single tunnel failure triggers the agent (not just full VPN outages), a metric-math throughput alarm catches performance degradation before a full outage, BGP routing scenarios exercise dynamic routing failures, and the MCP integration shows how the agent combines AWS telemetry with organizational context to produce actionable incident reports.
 
@@ -14,17 +14,17 @@ What makes this demo unique: per-tunnel alarms ensure that even a single tunnel 
 
 - **Duration**: ~25 minutes total (Agent Space setup + infrastructure deployment)
 - **Difficulty**: Intermediate
-- **Audience**: DevOps engineers, SREs, cloud architects evaluating AWS DevOps Agent
-- **Key technologies**: AWS Site-to-Site VPN, CloudWatch, SNS, Lambda, AWS CDK (Python), Libreswan, GoBGP, AWS DevOps Agent, MCP (Model Context Protocol)
+- **Audience**: DevOps engineers, SREs, cloud architects evaluating AWS Ops Agent
+- **Key technologies**: AWS Site-to-Site VPN, CloudWatch, SNS, Lambda, AWS CDK (Python), Libreswan, GoBGP, AWS Ops Agent, MCP (Model Context Protocol)
 - **Cost**: ~$0.12/hr (VPN connection + 2× t3.micro instances + public IPv4 addresses + CloudWatch/Lambda/SNS)
 - **Failure scenarios**: 10 total — 5 IKE scenarios + 3 BGP scenarios + 1 route withdrawal scenario + 1 throughput scenario (run last two with dedicated alarms enabled)
 - **Routing modes**: BGP (dynamic routing)
 
-## DevOps Agent Features Demonstrated
+## AWS Ops Agent Features Demonstrated
 
 | Feature | Description |
 |---|---|
-| **Automated Investigation** | CloudWatch alarm → SNS → Lambda webhook → DevOps Agent automatically triages the incident |
+| **Automated Investigation** | CloudWatch alarm → SNS → Lambda webhook → AWS Ops Agent automatically triages the incident |
 | **MCP Integration** | Agent queries an MCP server for service dependencies, cost impact, and compliance status |
 | **On-demand Chat** | Use the Operator App to ask the agent follow-up questions about any incident |
 | **Per-tunnel Monitoring** | Individual TunnelState alarms per tunnel IP — single tunnel failure triggers investigation |
@@ -42,8 +42,8 @@ Experience this demo in an interactive click-through walkthrough:
 ![Architecture](architecture.drawio.png)
 
 - **Network layer**: Two VPCs created from scratch (no existing VPC dependencies). Cloud VPC (10.0.0.0/16) connects to On-Prem VPC (172.16.0.0/16) via a Site-to-Site VPN with two IPsec tunnels. The CGW instance runs Libreswan for IPsec and GoBGP for BGP on Amazon Linux 2023.
-- **Monitoring layer**: Four CloudWatch alarms — two per-tunnel `TunnelState` alarms (using `TunnelIpAddress` dimension), one throughput alarm using metric math, and one route-withdrawn alarm using a CloudWatch Logs metric filter. All alarms publish to an SNS topic that triggers a Lambda function to send a webhook to DevOps Agent.
-- **Intelligence layer**: DevOps Agent receives the webhook, investigates VPN tunnel logs and CloudWatch metrics, then queries the MCP server for business context (service dependencies, cost impact, compliance status) to produce a comprehensive incident report.
+- **Monitoring layer**: Four CloudWatch alarms — two per-tunnel `TunnelState` alarms (using `TunnelIpAddress` dimension), one throughput alarm using metric math, and one route-withdrawn alarm using a CloudWatch Logs metric filter. All alarms publish to an SNS topic that triggers a Lambda function to send a webhook to AWS Ops Agent.
+- **Intelligence layer**: AWS Ops Agent receives the webhook, investigates VPN tunnel logs and CloudWatch metrics, then queries the MCP server for business context (service dependencies, cost impact, compliance status) to produce a comprehensive incident report.
 
 ## Prerequisites
 
@@ -64,7 +64,7 @@ Experience this demo in an interactive click-through walkthrough:
     --query 'KeyMaterial' --output text | Set-Content -Path $HOME\.ssh\vpn-demo-key.pem -Encoding ASCII
   ```
 - **bash** 4+ and **jq** (or PowerShell 5.1+ on Windows — use `deploy-all.ps1` instead)
-- No existing DevOps Agent Space needed — the setup script creates one
+- No existing AWS Ops Agent Space needed — the setup script creates one
 
 ## Quick Start
 
@@ -77,7 +77,7 @@ git clone https://github.com/aws-samples/sample-aws-genai-ops-demos.git
 cd sample-aws-genai-ops-demos/observability/aws-site-to-site-vpn-tunnel-investigation-devops-agent
 ```
 
-### 2. Set up DevOps Agent
+### 2. Set up AWS Ops Agent
 
 Run the setup script to create IAM roles, an Agent Space, and configure the webhook:
 
@@ -107,8 +107,8 @@ The script automates steps 1–4 and pauses at step 5 for you to create the webh
 2. Creates an Agent Space named `vpn-demo-agent-space`
 3. Associates your AWS account with the Agent Space
 4. Enables the Operator App with IAM auth
-5. **Pauses** — asks you to create a webhook in the AWS DevOps Agent console:
-   1. Open the [AWS DevOps Agent console](https://console.aws.amazon.com/aidevops/)
+5. **Pauses** — asks you to create a webhook in the AWS Ops Agent console:
+   1. Open the [AWS Ops Agent console](https://console.aws.amazon.com/aidevops/)
    2. Select your Agent Space (`vpn-demo-agent-space`)
    3. Go to the **Capabilities** tab
    4. In the **Webhooks** section, click **Add webhook**
@@ -121,7 +121,7 @@ Save the webhook URL and secret — you'll need them in step 4.
 
 ### 3. Deploy the MCP Server
 
-The MCP server gives DevOps Agent business context (service dependencies, cost impact, compliance status) during investigations. It runs as a Lambda function behind API Gateway.
+The MCP server gives AWS Ops Agent business context (service dependencies, cost impact, compliance status) during investigations. It runs as a Lambda function behind API Gateway.
 
 **3a. Deploy via CDK:**
 
@@ -197,9 +197,9 @@ aws apigateway get-api-key --api-key $ApiKeyId --include-value `
   --query 'value' --output text --no-cli-pager
 ```
 
-**3c. Register in DevOps Agent:**
+**3c. Register in AWS Ops Agent:**
 
-1. Open the [AWS DevOps Agent console](https://console.aws.amazon.com/aidevops/)
+1. Open the [AWS Ops Agent console](https://console.aws.amazon.com/aidevops/)
 2. Select your Agent Space (`vpn-demo-agent-space`)
 3. Go to the **Capabilities** tab
 4. In the **MCP Server** section, click **Add source**
@@ -242,8 +242,8 @@ bash deploy-all.sh \
 |---|---|---|
 | `--key-file` | Yes | Path to the private key file for SSH access to the CGW |
 | `--key-pair` | Yes | EC2 key pair name (prompted if not provided) |
-| `--webhook-url` | Yes | DevOps Agent webhook URL from step 2 |
-| `--webhook-secret` | Yes | DevOps Agent webhook secret from step 2 |
+| `--webhook-url` | Yes | AWS Ops Agent webhook URL from step 2 |
+| `--webhook-secret` | Yes | AWS Ops Agent webhook secret from step 2 |
 | `--routing` | No | `bgp` (default) or `static` |
 | `--ssh-cidr` | No | CIDR to restrict SSH access (e.g., `10.0.0.0/8`). Default: auto-detects your public IP. |
 | `--ssh-open` | No | Allow SSH from `0.0.0.0/0` (not recommended) |
@@ -368,7 +368,7 @@ These scenarios use specialized alarms that are deployed with actions **disabled
 
 ## MCP Server (Service Context Provider)
 
-The MCP server runs as a Lambda function behind API Gateway and implements the [Model Context Protocol](https://modelcontextprotocol.io/) (JSON-RPC 2.0). It provides three tools that give DevOps Agent business context during investigations:
+The MCP server runs as a Lambda function behind API Gateway and implements the [Model Context Protocol](https://modelcontextprotocol.io/) (JSON-RPC 2.0). It provides three tools that give AWS Ops Agent business context during investigations:
 
 | Tool | Input | Returns |
 |---|---|---|
@@ -429,7 +429,7 @@ Wait until all alarms show `OK` before injecting the next scenario. The throughp
 
 Resolve the current investigation in the Operator App, then inject the next scenario. The script checks that tunnels are healthy and alarms have returned to OK before proceeding — if they haven't, it warns you and you can wait or continue.
 
-> **Tip — Back-to-back scenarios**: DevOps Agent may correlate alarms from consecutive scenarios as related incidents on the same VPN connection. This is expected production behavior. If you want each scenario to produce a standalone investigation, allow a few minutes between scenarios or resolve the previous investigation in the Operator App before injecting.
+> **Tip — Back-to-back scenarios**: AWS Ops Agent may correlate alarms from consecutive scenarios as related incidents on the same VPN connection. This is expected production behavior. If you want each scenario to produce a standalone investigation, allow a few minutes between scenarios or resolve the previous investigation in the Operator App before injecting.
 
 ## Project Structure
 
@@ -506,7 +506,7 @@ This demo is designed to be deployed, tested, and torn down. If left running con
 | Webhook not triggering agent | Lambda not subscribed to SNS or wrong URL/secret | Check the webhook Lambda exists: `aws lambda list-functions --query "Functions[?starts_with(FunctionName,'VpnDemoStack')].FunctionName" --region <region> --no-cli-pager`. Verify SNS subscription is confirmed. |
 | Throughput alarm not firing | No baseline traffic or wrong metric math | Verify ping traffic is running on the CGW: `inject-failure.sh status --key-file <path>`. The alarm uses `(m1+m2)*8/300 < 100 bps` with 1 evaluation period. |
 | Route-withdrawn alarm not firing | Metric filter not created or alarm actions disabled | Verify the metric filter exists: `aws logs describe-metric-filters --log-group-name /vpn-demo/tunnel-logs --region <region>`. Ensure alarm actions are enabled: `aws cloudwatch enable-alarm-actions --alarm-names vpn-demo-route-withdrawn --region <region>`. |
-| MCP server returning 403 | Missing or invalid API key | Retrieve the API key value using the `ApiKeyId` output and verify it matches what's registered in DevOps Agent. |
+| MCP server returning 403 | Missing or invalid API key | Retrieve the API key value using the `ApiKeyId` output and verify it matches what's registered in AWS Ops Agent. |
 
 ## Cleanup
 
@@ -603,8 +603,8 @@ aws ec2 delete-key-pair --key-name vpn-demo-key --region $Region
 
 **Option C: Console**
 
-1. **MCP Server — Remove from Agent Space**: Open [DevOps Agent console](https://console.aws.amazon.com/aidevops/) → select your Agent Space → Capabilities → MCP Servers → select the server → **Remove**
-2. **MCP Server — Deregister**: In the DevOps Agent console → Capability Providers → find the MCP server → **Deregister**
+1. **MCP Server — Remove from Agent Space**: Open [AWS Ops Agent console](https://console.aws.amazon.com/aidevops/) → select your Agent Space → Capabilities → MCP Servers → select the server → **Remove**
+2. **MCP Server — Deregister**: In the AWS Ops Agent console → Capability Providers → find the MCP server → **Deregister**
 3. **Agent Space**: Select your Agent Space → **Delete**
 4. **IAM Roles**: Open [IAM console](https://console.aws.amazon.com/iam/) → Roles → search `DevOpsAgentRole` → delete `DevOpsAgentRole-AgentSpace` and `DevOpsAgentRole-WebappAdmin`
 5. **Key Pair**: Open [EC2 console](https://console.aws.amazon.com/ec2/) → Key Pairs → delete `vpn-demo-key` (or whatever name you used)

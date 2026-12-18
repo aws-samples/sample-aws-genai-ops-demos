@@ -6,7 +6,7 @@
 ## Summary
 
 Extend the existing "Proactive Health Event Impact Analyzer" (AWS CDK / TypeScript) so it ingests
-**AWS Security Hub findings** delivered to EventBridge and runs the **same** AWS DevOps Agent
+**AWS Security Hub findings** delivered to EventBridge and runs the **same** AWS Ops Agent
 investigation pipeline on them. Security Hub findings arrive as EventBridge events (`source:
 aws.securityhub`, `detail-type: Security Hub Findings - Imported`) in ASFF format; each finding
 already names its impacted resource ARNs and a severity label. The investigation must correlate those
@@ -32,7 +32,7 @@ Creator / Notifier Lambdas. The existing AWS Health path must keep working uncha
    `TriggerInvestigation` (Wait-for-Task-Token) → `HasFindings?` Choice → `CreateOpsItem` → `SendNotifications`.
    Task-token table `health-analyzer-task-tokens` (PK `investigationId`, TTL `ttl`, PAY_PER_REQUEST, PITR).
    Completion rule `health-analyzer-devops-agent-completion` matches `source: aws.aidevops`.
-4. `infrastructure/cdk/lambda/investigation-trigger/index.ts` — builds the DevOps Agent webhook payload and
+4. `infrastructure/cdk/lambda/investigation-trigger/index.ts` — builds the AWS Ops Agent webhook payload and
    prompt, stores the task token in DynamoDB keyed by `incidentId`.
 5. `infrastructure/cdk/lambda/investigation-callback/index.ts` — correlates the `aws.aidevops` completion event
    back to the token, parses the agent's markdown, and calls `SendTaskSuccess`/`SendTaskFailure`.
@@ -42,7 +42,7 @@ Creator / Notifier Lambdas. The existing AWS Health path must keep working uncha
 ## User Stories / Goals
 
 - **US-1** — As a security operations engineer, I want HIGH/CRITICAL Security Hub findings to automatically
-  trigger a DevOps Agent investigation, so that I learn which of my workloads are actually impacted and which
+  trigger a AWS Ops Agent investigation, so that I learn which of my workloads are actually impacted and which
   teams must act, without manually triaging raw ASFF.
 - **US-2** — As the platform owner, I want Security Hub findings to flow through the *existing* investigation /
   OpsCenter / notification pipeline, so there is one operational path to maintain, not two parallel ones.
@@ -51,7 +51,7 @@ Creator / Notifier Lambdas. The existing AWS Health path must keep working uncha
 - **US-4** — As an operator, I do not want the same finding re-investigated every time Security Hub re-imports
   it (findings re-import on every update), so repeated investigations and duplicate OpsItems/notifications are
   suppressed.
-- **US-5** — As a maintainer, I want the existing AWS Health behavior and the DevOps Agent skill's output
+- **US-5** — As a maintainer, I want the existing AWS Health behavior and the AWS Ops Agent skill's output
   contract untouched, so the change is additive and low-risk.
 
 ---
@@ -169,7 +169,7 @@ The Security Hub path MUST reuse, without behavioral change:
 No new state machine and no new copies of these Lambdas may be introduced. (The state-machine name/wording may
 remain Health-centric; renaming is out of scope.)
 
-### FR-8 — DevOps Agent skill handles the new input type, SAME output contract
+### FR-8 — AWS Ops Agent skill handles the new input type, SAME output contract
 `devops-agent-skill/SKILL.md` MUST be extended to handle a Security Hub finding investigation as an
 **additional, clearly-scoped path**, keeping the existing Health-event steps intact. For the new path:
 - The impacted resource ARNs are **already known** (from `affectedResources`), so the skill correlates them

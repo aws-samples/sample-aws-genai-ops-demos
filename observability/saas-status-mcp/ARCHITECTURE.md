@@ -2,7 +2,7 @@
 
 ## Overview
 
-This MCP server bridges AWS DevOps Agent's internal investigation capabilities with the external SaaS health signals that live outside AWS. It runs as a stateless Python server hosted on Amazon Bedrock AgentCore Runtime, exposing four MCP tools that DevOps Agent can call mid-investigation to correlate infrastructure signals with upstream dependency status.
+This MCP server bridges AWS Ops Agent's internal investigation capabilities with the external SaaS health signals that live outside AWS. It runs as a stateless Python server hosted on Amazon Bedrock AgentCore Runtime, exposing four MCP tools that AWS Ops Agent can call mid-investigation to correlate infrastructure signals with upstream dependency status.
 
 ---
 
@@ -25,11 +25,11 @@ This MCP server bridges AWS DevOps Agent's internal investigation capabilities w
 
 ### Request flow
 
-1. DevOps Agent is investigating an alert and decides to check upstream dependencies.
+1. AWS Ops Agent is investigating an alert and decides to check upstream dependencies.
 2. It invokes the MCP server via the `bedrock-agentcore:InvokeAgentRuntime` API, signing with SigV4.
 3. AgentCore Runtime routes the call to the MCP server process over `streamable-http` on port 8000.
 4. The server fans out concurrent HTTPS requests to the relevant Statuspage.io public API endpoints.
-5. Results are normalized and returned as structured JSON to DevOps Agent.
+5. Results are normalized and returned as structured JSON to AWS Ops Agent.
 
 ---
 
@@ -67,7 +67,7 @@ This design allows operators to update the live provider list by pushing a new `
 | `SaasStatusMcpRuntimeRole` | `bedrock-agentcore.amazonaws.com` | `s3:GetObject` on deployment bucket; `logs:PutLogEvents` on `/aws/bedrock-agentcore/runtimes/*` |
 | SigV4 signing role (registration stack) | `aidevops.amazonaws.com` | `bedrock-agentcore:InvokeAgentRuntime` on the runtime ARN |
 
-DevOps Agent assumes the signing role when invoking the runtime. The runtime itself assumes the runtime role to read from S3 and write logs.
+AWS Ops Agent assumes the signing role when invoking the runtime. The runtime itself assumes the runtime role to read from S3 and write logs.
 
 ### CloudWatch Logs
 
@@ -80,7 +80,7 @@ Structured JSON logs from the server are written to `/aws/bedrock-agentcore/runt
 | Stack | Deployed to | Purpose |
 |-------|-------------|---------|
 | `SaasStatusMcpStack-{region}` | Runtime region | AgentCore Runtime, runtime IAM role, CloudWatch log group |
-| `SaasStatusMcpRegistrationStack-{space-region}` | Agent Space region | SigV4 signing role, DevOps Agent Service, Association |
+| `SaasStatusMcpRegistrationStack-{space-region}` | Agent Space region | SigV4 signing role, AWS Ops Agent Service, Association |
 
 The registration stack is optional and only deployed when you run `setup-devops-agent`. The two stacks can target different regions — the runtime ARN is exported from the main stack and imported by the registration stack.
 

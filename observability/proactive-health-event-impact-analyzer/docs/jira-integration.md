@@ -1,13 +1,13 @@
 # Jira integration
 
 The Proactive Health Event Impact Analyzer can create and comment on Jira
-tickets when the AWS DevOps Agent confirms a Health event has impact on your
+tickets when the AWS Ops Agent confirms a Health event has impact on your
 workloads. This document covers setup, runtime behavior, and troubleshooting.
 
 ## How it works
 
 1. The setup wizard registers the [Atlassian Rovo MCP Server](https://support.atlassian.com/atlassian-rovo-mcp-server/docs/getting-started-with-the-atlassian-remote-mcp-server/)
-   as a custom MCP server in AWS DevOps Agent (account-level), authenticated
+   as a custom MCP server in AWS Ops Agent (account-level), authenticated
    via API token (HTTP Basic auth).
 2. The wizard probes the Atlassian server via the MCP `tools/list` handshake
    to discover the actual tool names exposed to your token, then associates
@@ -17,7 +17,7 @@ workloads. This document covers setup, runtime behavior, and troubleshooting.
 4. At investigation time, the **investigation-trigger Lambda** reads those
    SSM parameters (its IAM role grants it that permission) and inlines the
    values as a `[JIRA_CONFIG:{...}]` tag at the top of the prompt sent to
-   AWS DevOps Agent.
+   AWS Ops Agent.
 5. The agent's skill (`devops-agent-skill/SKILL.md`) reads the JIRA_CONFIG
    tag from the prompt and decides whether to:
    - search for an existing ticket and **comment** on it, or
@@ -229,7 +229,7 @@ A successful run looks like this:
 
 ## Step 5 — Re-upload the agent skill
 
-The wizard wires AWS DevOps Agent to call Jira. The decision logic for
+The wizard wires AWS Ops Agent to call Jira. The decision logic for
 *when* to call Jira lives in the agent skill at `devops-agent-skill/SKILL.md`,
 specifically Step 6 ("Jira ticket tracking"). After running the wizard for
 the first time, you must re-upload the skill so the agent picks up Step 6:
@@ -260,10 +260,10 @@ the first time, you must re-upload the skill so the agent picks up Step 6:
 
 5. Confirm the skill shows status **Active**.
 
-> **Note**: AWS DevOps Agent does not currently expose a CLI or public API
+> **Note**: AWS Ops Agent does not currently expose a CLI or public API
 > for skill upload — this step requires the Operator Web App. The CLI's
 > `aidevops:GetKnowledgeItem` and `ListKnowledgeItems` actions are
-> read-only. Source: [AWS DevOps Agent — DevOps Agent Skills](https://docs.aws.amazon.com/devopsagent/latest/userguide/about-aws-devops-agent-devops-agent-skills.html).
+> read-only. Source: [AWS Ops Agent — AWS Ops Agent Skills](https://docs.aws.amazon.com/devopsagent/latest/userguide/about-aws-devops-agent-devops-agent-skills.html).
 
 Without this step, the agent will run Steps 1–5 of the skill and silently
 skip Step 6 even though the MCP integration and SSM params are correctly
@@ -436,7 +436,7 @@ Source: [Atlassian Rovo MCP Server — authentication and authorization](https:/
 
 ### `register-service` rejects the name
 
-The DevOps Agent constraint is `^[a-zA-Z0-9_-]+$` and ≤ 64 chars. The
+The AWS Ops Agent constraint is `^[a-zA-Z0-9_-]+$` and ≤ 64 chars. The
 wizard uses `atlassian-jira`, which fits. If you customize this, keep
 those rules in mind.
 
@@ -450,7 +450,7 @@ Confirm the allow-listed tools list under your Agent Space's
 ### IP allowlisting blocks the agent
 
 If your Atlassian organization enforces IP allowlisting on Jira, you'll
-need to allow the AWS DevOps Agent service's egress IPs. See
+need to allow the AWS Ops Agent service's egress IPs. See
 [Available Atlassian Rovo MCP server domains](https://support.atlassian.com/security-and-access-policies/docs/available-atlassian-rovo-mcp-server-domains/).
 For a free personal tier this is rarely a concern.
 
@@ -466,9 +466,9 @@ For a free personal tier this is rarely a concern.
   the bootstrap tools). Avoid reusing a broad-scope token across
   unrelated automations.
 - The token never lands in CDK parameters, environment variables, or
-  CloudFormation outputs. It only lives inside the AWS DevOps Agent
+  CloudFormation outputs. It only lives inside the AWS Ops Agent
   service registration in your AWS account.
-- AWS DevOps Agent does not currently expose a way to read back a stored
+- AWS Ops Agent does not currently expose a way to read back a stored
   API token after registration. Rotating the token requires the wizard's
   rotate flow (deregister + re-register).
 - If a token leaks (e.g. accidentally pasted into chat or a log),
@@ -480,7 +480,7 @@ For a free personal tier this is rarely a concern.
 
 ## References
 
-- [AWS DevOps Agent — Connecting MCP Servers](https://docs.aws.amazon.com/devopsagent/latest/userguide/configuring-capabilities-for-aws-devops-agent-connecting-mcp-servers.html)
+- [AWS Ops Agent — Connecting MCP Servers](https://docs.aws.amazon.com/devopsagent/latest/userguide/configuring-capabilities-for-aws-devops-agent-connecting-mcp-servers.html)
 - [Atlassian Rovo MCP Server — getting started](https://support.atlassian.com/atlassian-rovo-mcp-server/docs/getting-started-with-the-atlassian-remote-mcp-server/)
 - [Atlassian Rovo MCP Server — supported tools](https://support.atlassian.com/atlassian-rovo-mcp-server/docs/supported-tools/)
 - [Atlassian Rovo MCP Server — API token auth](https://support.atlassian.com/atlassian-rovo-mcp-server/docs/configuring-authentication-via-api-token/)

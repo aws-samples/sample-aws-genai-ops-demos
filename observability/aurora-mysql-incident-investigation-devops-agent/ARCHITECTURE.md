@@ -50,7 +50,7 @@ flowchart LR
    again and closes its connections; the next invocation takes the freed slots.
 4. `DatabaseConnections` (one-minute Maximum) stays above 60 for two datapoints, the alarm goes
    to ALARM, SNS notifies the shared trigger Lambda, which signs the incident with the webhook
-   secret and posts it. AWS DevOps Agent opens an investigation with the skill loaded.
+   secret and posts it. AWS Ops Agent opens an investigation with the skill loaded.
 5. The engine waits on a callback for up to `autoRevertSeconds` (1800 s).
 
 ### Revert

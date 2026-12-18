@@ -192,7 +192,7 @@ into your demo folder and edit the values.
 ### Choosing a `verify` mode
 
 - **`deterministic`** — use when whether the demo "really works" depends on something
-  CI cannot drive itself (a manually enabled Bedrock model, a Slack webhook, DevOps Agent
+  CI cannot drive itself (a manually enabled Bedrock model, a Slack webhook, AWS Ops Agent
   registration, AWS Transform). The only reliable signal here is that the demo **deployed
   and destroyed cleanly** — the stack(s) in `stacks` reach `CREATE_COMPLETE` and are later
   confirmed gone.

@@ -24,7 +24,7 @@ pages named there when a component's props or slots are in doubt).
 - No `TopNavigation`. The page `Header` (variant h1) carries the title, a one-line
   tagline, and the actions: the agent's console link, Refresh. No "back to the app"
   button; the browser does that.
-- Title: **AWS DevOps Agent Demo Lab**. Say "AWS DevOps Agent" in full the first time
+- Title: **AWS Ops Agent Demo Lab**. Say "AWS Ops Agent" in full the first time
   on a page.
 - Import `@cloudscape-design/global-styles/index.css` in the Lab entry only, so the
   demo application's own look is untouched.
@@ -38,7 +38,7 @@ not of a scenario; "Critical" alone means nothing. Use `KeyValuePairs` for every
 - Header facts: **Failure injection** (Not injected / Injecting / Injected / Reverting /
   Injected outside the Lab), **Category**, **Agent trigger** (CloudWatch alarm,
   automatic investigation / Chat prompt, manual). No severity unless the demo acts on it.
-- Under the description: **DevOps Agent capability shown** and **What the agent should
+- Under the description: **AWS Ops Agent capability shown** and **What the agent should
   conclude**, straight from the scenario's with/without statement. Both in the
   presenter's words: "Alarm coverage: does anything watch this file system?", never the
   capability's internal numbering or jargon ("Dimension 7" means nothing on a card).

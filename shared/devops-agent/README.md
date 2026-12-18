@@ -1,6 +1,6 @@
-# Shared bricks for AWS DevOps Agent demos
+# Shared bricks for AWS Ops Agent demos
 
-Everything a demo that showcases an **AWS DevOps Agent capability** consumes from this
+Everything a demo that showcases an **AWS Ops Agent capability** consumes from this
 repository, in one place. These files are used **as is**: a demo imports them and passes
 parameters; it never edits or copies them. If a demo cannot do what it needs without
 changing one of them, that is a fix to make here, once, for every demo.
@@ -32,7 +32,7 @@ Reference implementation of a demo built on these bricks:
 `cdk/lib/devops-agent-stack.ts`, `cdk/lib/failure-simulator-api-stack.ts`, `services/merchant-portal/src/lab/`).
 Second demo, built from the guides below: `resilience/fsx-windows-sla-review-devops-agent`.
 
-## How a demo based on AWS DevOps Agent uses these files
+## How a demo based on AWS Ops Agent uses these files
 
 | Brick | The demo… | When | What the demo writes itself |
 |---|---|---|---|
@@ -101,7 +101,7 @@ demo's README.
    that name exists (`list-assets` returns `items`, not `assets`). No console step: a deploy script
    that has the Agent Space id from its stack outputs leaves the demo ready to use. Needs AWS CLI
    2.34.64+ (the release that added the Asset API); pass that floor to `check-prerequisites`.
-   Without it: prints the upload step (DevOps Agent console, Agent Space, Skills; pick **All
+   Without it: prints the upload step (AWS Ops Agent console, Agent Space, Skills; pick **All
    agents** when a custom agent will use the skill). Custom agents are created in the web app;
    the script points at `SYSTEM_PROMPT.md` to paste.
 
@@ -212,7 +212,7 @@ const space = new DevOpsAgentSpace(this, 'Space', { name: projectName, descripti
 // space.agentSpaceId, space.agentSpaceArn, space.webhookUrl, space.webhookSecret (Secret), space.agentSpaceRole, space.operatorRole
 ```
 
-Provisions, in the stack's region (which must be one where AWS DevOps Agent is available):
+Provisions, in the stack's region (which must be one where AWS Ops Agent is available):
 the monitoring role and the operator-app role (both trusting `aidevops.amazonaws.com` for
 `sts:AssumeRole` **and** `sts:TagSession`, scoped by `aws:SourceAccount` and an `ArnLike`
 `aws:SourceArn` on `agentspace/*`), the Agent Space with the operator app, the AWS association

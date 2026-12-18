@@ -1,13 +1,13 @@
-# SaaS Status MCP Server for AWS DevOps Agent
-*Give AWS DevOps Agent eyes on your upstream SaaS dependencies during an investigation, so it stops chasing internal infrastructure for an outage that isn't yours*
+# SaaS Status MCP Server for AWS Ops Agent
+*Give AWS Ops Agent eyes on your upstream SaaS dependencies during an investigation, so it stops chasing internal infrastructure for an outage that isn't yours*
 
 ## Overview
 
-AWS DevOps Agent is a powerful investigation tool — it can dig through pods, logs, databases, and security groups in seconds. But when the real root cause is upstream (Snowflake down, Datadog degraded, a third-party API on fire), that signal lives outside AWS. This MCP server bridges that gap, giving the agent real-time visibility into SaaS health without leaving the investigation flow.
+AWS Ops Agent is a powerful investigation tool — it can dig through pods, logs, databases, and security groups in seconds. But when the real root cause is upstream (Snowflake down, Datadog degraded, a third-party API on fire), that signal lives outside AWS. This MCP server bridges that gap, giving the agent real-time visibility into SaaS health without leaving the investigation flow.
 
 Today that gap costs operators 15-30 minutes of internal deep-diving before someone manually checks external status pages and finds the issue was upstream all along.
 
-This demo closes that gap with a small, remote MCP server hosted on Amazon Bedrock AgentCore. It exposes SaaS status page data as MCP tools that DevOps Agent can call mid-investigation. Most major SaaS providers run on Atlassian Statuspage.io with the same public `/api/v2/*` contract, so one generic client covers Snowflake, Datadog, GitHub, PagerDuty, and a dozen others without provider-specific code.
+This demo closes that gap with a small, remote MCP server hosted on Amazon Bedrock AgentCore. It exposes SaaS status page data as MCP tools that AWS Ops Agent can call mid-investigation. Most major SaaS providers run on Atlassian Statuspage.io with the same public `/api/v2/*` contract, so one generic client covers Snowflake, Datadog, GitHub, PagerDuty, and a dozen others without provider-specific code.
 
 The core question the server answers: **"Is anything happening right now on my upstream dependencies?"**
 
@@ -15,7 +15,7 @@ The core question the server answers: **"Is anything happening right now on my u
 
 - **Duration**: ~10 min deployment + ~10 min demo
 - **Difficulty**: Beginner
-- **Target Audience**: SREs, DevOps Engineers, Platform Engineers, TAMs/SAs demoing DevOps Agent
+- **Target Audience**: SREs, DevOps Engineers, Platform Engineers, TAMs/SAs demoing AWS Ops Agent
 - **Key Technologies**: Amazon Bedrock AgentCore Runtime, Python 3.12, MCP (streamable-http), Statuspage.io public API, AWS CDK (Python)
 - **Estimated Cost**: ~$2-5/month at demo usage levels — see [Estimated Cost Breakdown](#estimated-cost-breakdown)
 
@@ -23,14 +23,14 @@ The core question the server answers: **"Is anything happening right now on my u
 
 - **Faster root cause identification**: cuts time-to-detect-external-cause from ~25 minutes of manual checking to under 2 minutes of autonomous correlation.
 - **Fewer wasted internal investigations**: the agent stops treating an upstream outage as an internal infrastructure problem.
-- **Reusable across any customer**: the provider registry is a JSON config, so any DevOps Agent customer can point the same server at their own list of SaaS dependencies with no code changes.
-- **Extends DevOps Agent's reach**: pairs natively with the agent's investigation workflow — correlate infrastructure signals with upstream SaaS health in a single conversation, without leaving the agent.
+- **Reusable across any customer**: the provider registry is a JSON config, so any AWS Ops Agent customer can point the same server at their own list of SaaS dependencies with no code changes.
+- **Extends AWS Ops Agent's reach**: pairs natively with the agent's investigation workflow — correlate infrastructure signals with upstream SaaS health in a single conversation, without leaving the agent.
 
 ## What You'll See
 
 1. A sample customer application is set up as depending on Snowflake (analytics) and Datadog (monitoring).
 2. A CloudWatch alarm fires — API latency exceeds 5 seconds.
-3. AWS DevOps Agent starts an autonomous investigation and calls `check_all_dependencies` for Snowflake and Datadog.
+3. AWS Ops Agent starts an autonomous investigation and calls `check_all_dependencies` for Snowflake and Datadog.
 4. The server reports an active incident on Snowflake with impact `major`.
 5. The agent reports: *"Root cause identified: upstream dependency Snowflake is experiencing a major incident. No internal infrastructure issue detected. Monitor https://status.snowflake.com for resolution."*
 6. Mean time to (correct) root cause drops from ~25 minutes of manual digging to ~2 minutes of autonomous correlation.
@@ -109,7 +109,7 @@ See [ARCHITECTURE.md](ARCHITECTURE.md) for a full breakdown of components, data 
                             └─────────────────────┘
 ```
 
-The server is a single stateless Python MCP server, deployed to Amazon Bedrock AgentCore Runtime over the `streamable-http` transport. It reads its saas providers registry from S3 (a conditional GET, so the list can be updated without a redeploy), fans requests out to the relevant Statuspage.io public endpoints (no authentication required), and returns structured results back to DevOps Agent as MCP tool responses. There is no database and no persisted state — every call is a fresh read.
+The server is a single stateless Python MCP server, deployed to Amazon Bedrock AgentCore Runtime over the `streamable-http` transport. It reads its saas providers registry from S3 (a conditional GET, so the list can be updated without a redeploy), fans requests out to the relevant Statuspage.io public endpoints (no authentication required), and returns structured results back to AWS Ops Agent as MCP tool responses. There is no database and no persisted state — every call is a fresh read.
 
 ## Prerequisites
 
@@ -117,7 +117,7 @@ The server is a single stateless Python MCP server, deployed to Amazon Bedrock A
 - Python 3.12+
 - Node.js 20+ (for the CDK CLI)
 - AgentCore available in your target region ([check availability](https://docs.aws.amazon.com/bedrock-agentcore/latest/devguide/agentcore-regions.html))
-- An existing AWS DevOps Agent Space to register this server against (see the [DevOps Agent EKS investigation demo](../eks-investigation-devops-agent/README.md) if you need to stand one up)
+- An existing AWS Ops Agent Space to register this server against (see the [AWS Ops Agent EKS investigation demo](../eks-investigation-devops-agent/README.md) if you need to stand one up)
 
 ## Quick Start
 
@@ -150,7 +150,7 @@ Each script:
 2. Packages and uploads the MCP server to S3
 3. Deploys the runtime infrastructure (AgentCore Runtime + IAM role)
 4. Generates `local-proxy/mcp.json` — ready-to-use Kiro config with the runtime ARN pre-filled
-5. Offers to register the MCP server with your DevOps Agent Space
+5. Offers to register the MCP server with your AWS Ops Agent Space
 
 **Time**: ~10 minutes.
 
@@ -232,7 +232,7 @@ When no events are active (the common case):
 { "provider": "snowflake", "events": [], "total_active": 0 }
 ```
 
-Optional `include_history=true` parameter returns full update history per event. Default is `false` to keep DevOps Agent context lean.
+Optional `include_history=true` parameter returns full update history per event. Default is `false` to keep AWS Ops Agent context lean.
 
 ### `check_all_dependencies`
 Bulk check across up to 10 providers in one call, run in parallel internally. Returns status and active event count per provider for quick triage.
@@ -257,11 +257,11 @@ Bulk check across up to 10 providers in one call, run in parallel internally. Re
 
 The runtime is protected by IAM (SigV4) — it is not a plain public HTTP endpoint. Callers invoke it through the `bedrock-agentcore:InvokeAgentRuntime` API, signing requests with AWS credentials. There are two consumers:
 
-### Register with AWS DevOps Agent (intended consumer)
+### Register with AWS Ops Agent (intended consumer)
 
-DevOps Agent runs inside AWS and assumes an IAM role, so it invokes the runtime natively — no proxy. Registration is a property of the Agent Space, so cross-region is fine: the runtime can live in one region (e.g. `eu-west-3`) while the Agent Space and its registration live in another (e.g. `eu-west-1`).
+AWS Ops Agent runs inside AWS and assumes an IAM role, so it invokes the runtime natively — no proxy. Registration is a property of the Agent Space, so cross-region is fine: the runtime can live in one region (e.g. `eu-west-3`) while the Agent Space and its registration live in another (e.g. `eu-west-1`).
 
-**Automated (recommended).** Create your Agent Space in the DevOps Agent console first, then run:
+**Automated (recommended).** Create your Agent Space in the AWS Ops Agent console first, then run:
 
 **Windows (PowerShell):**
 ```powershell
@@ -273,7 +273,7 @@ DevOps Agent runs inside AWS and assumes an IAM role, so it invokes the runtime 
 ./scripts/setup-devops-agent.sh
 ```
 
-The script prompts for your Agent Space ARN (open the DevOps Agent console and from your space click **Actions > Copy ARN**), auto-detects the runtime ARN and endpoint from the CloudFormation stack, creates the SigV4 signing IAM role, registers the MCP server, and enables the four tools on your space. It is idempotent — safe to re-run. `deploy-all` also offers to run it at the end.
+The script prompts for your Agent Space ARN (open the AWS Ops Agent console and from your space click **Actions > Copy ARN**), auto-detects the runtime ARN and endpoint from the CloudFormation stack, creates the SigV4 signing IAM role, registers the MCP server, and enables the four tools on your space. It is idempotent — safe to re-run. `deploy-all` also offers to run it at the end.
 
 **Manual.** If you register through the console instead, these are the exact field values (SigV4 authorization config):
 
@@ -288,7 +288,7 @@ The script prompts for your Agent Space ARN (open the DevOps Agent console and f
 
 The endpoint places the **URL-encoded runtime ARN** in the path (`:` -> `%3A`, `/` -> `%2F`) followed by `/invocations?qualifier=DEFAULT`. Use the `RuntimeEndpoint` stack output directly rather than building it by hand.
 
-**IAM signing role.** DevOps Agent assumes this role to sign the call. Trust policy (`<space-region>` is your Agent Space's region):
+**IAM signing role.** AWS Ops Agent assumes this role to sign the call. Trust policy (`<space-region>` is your Agent Space's region):
 
 ```json
 {
@@ -397,7 +397,7 @@ The provider registry lives in `agent/providers.json` as the source-controlled s
 | Stack | Region | Purpose | Key Resources |
 |-------|--------|---------|---------------|
 | `SaasStatusMcpStack-{region}` | Runtime region | MCP server hosting | AgentCore Runtime, Runtime IAM role, CloudWatch log group |
-| `SaasStatusMcpRegistrationStack-{space-region}` | Agent Space region | DevOps Agent registration | SigV4 signing role, DevOps Agent Service, Association |
+| `SaasStatusMcpRegistrationStack-{space-region}` | Agent Space region | AWS Ops Agent registration | SigV4 signing role, AWS Ops Agent Service, Association |
 
 The registration stack is optional — only deployed when you run `setup-devops-agent`. The Terraform path (`infrastructure/terraform/`) deploys the same resources without CDK, plus one zero-cost CloudFormation stack, `SaasStatusMcpTracking-{runtime-region}` (a single `WaitConditionHandle`), whose only purpose is to carry the solution adoption tracking code that the CDK runtime stack carries in its description; set `enable_deployment_metrics = false` in `terraform.tfvars` to opt out.
 

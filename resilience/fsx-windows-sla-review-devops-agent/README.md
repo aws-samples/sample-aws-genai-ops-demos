@@ -1,8 +1,8 @@
-# FSx for Windows SLA Review with AWS DevOps Agent
+# FSx for Windows SLA Review with AWS Ops Agent
 
 A file server that answers SMB requests is not the same as a file server that will survive
 the year. This demo stands up one Amazon FSx for Windows File Server file system, lets you
-mis-configure it in ways that break nothing today, and shows what AWS DevOps Agent says
+mis-configure it in ways that break nothing today, and shows what AWS Ops Agent says
 about it once it knows the FSx for Windows availability model: with the
 [`storage-fsx-windows-sla-optimizer`](https://github.com/aws/tools-for-devops-agent/tree/main/skills/storage-fsx-windows-sla-optimizer)
 skill from the Agent Tools repository, the agent rates the file system across seven SLA
@@ -79,9 +79,9 @@ Four CDK stacks (diagram and data flows in [ARCHITECTURE.md](ARCHITECTURE.md)):
 ## Prerequisites
 
 - An AWS account with administrator access, in a region where
-  [AWS DevOps Agent is available](https://docs.aws.amazon.com/devopsagent/latest/userguide/about-aws-devops-agent-supported-regions.html)
+  [AWS Ops Agent is available](https://docs.aws.amazon.com/devopsagent/latest/userguide/about-aws-devops-agent-supported-regions.html)
   (or set `DEVOPS_AGENT_REGION` to one that is; the file system deploys where your CLI points)
-- AWS CLI 2.34.64+ (the DevOps Agent Asset API the skill registration uses), Node.js 20+,
+- AWS CLI 2.34.64+ (the AWS Ops Agent Asset API the skill registration uses), Node.js 20+,
   Python 3.12+ (the Lab Lambda bundle is pip-installed at synth time)
 - Credentials configured your usual way (`aws sso login --profile <name>` and `AWS_PROFILE`, an
   IAM role, or `aws configure`); the deploy script verifies them with `aws sts get-caller-identity`
@@ -163,7 +163,7 @@ The demo does not deploy from this folder alone; deploy from a full clone.
 
 | File | Used by | For |
 |---|---|---|
-| `shared/scripts/check-prerequisites.ps1` / `.sh` | `deploy-all.*`, `destroy-all.*` | Tooling, credentials, region, DevOps Agent availability |
+| `shared/scripts/check-prerequisites.ps1` / `.sh` | `deploy-all.*`, `destroy-all.*` | Tooling, credentials, region, AWS Ops Agent availability |
 | `shared/scripts/deploy-cdk.ps1` / `.sh` | `deploy-all.*` | CDK bootstrap, dependencies, one stack per call |
 | `shared/devops-agent/agent-tools/deploy-skill.ps1` / `.sh` | `deploy-all.*` | Fetches the skill at its ref, builds the zip, registers it in the Agent Space (Asset API) |
 | `shared/devops-agent/agent-space/cdk/agent-space.ts` + `lambda/webhook-provisioner/` | `cdk/lib/agent-space-stack.ts` | `DevOpsAgentSpace`: roles, Agent Space, operator app, AWS association, webhook |
@@ -208,7 +208,7 @@ Approximate, `us-east-1` list prices, while the demo is deployed.
 | FSx for Windows | Single-AZ 2, 32 GiB SSD, 8 MB/s, 7-day backups | $0.75 | $23 |
 | CloudFront, S3, Lambda, CloudWatch, Secrets Manager | Demo traffic, one canary a minute, two alarms | $0.40 | $12 |
 | **Infrastructure** | | **~$3.75** | **~$113** |
-| AWS DevOps Agent | Per agent-second, list price $0.0083/s (about $0.50 per investigation, $0.10 per chat review) | usage | usage |
+| AWS Ops Agent | Per agent-second, list price $0.0083/s (about $0.50 per investigation, $0.10 per chat review) | usage | usage |
 
 The Lab's **Agent spend** panel shows the month's agent time. The deploy script prints the
 estimate before it starts; `destroy-all` removes everything.

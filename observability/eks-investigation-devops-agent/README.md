@@ -1,21 +1,21 @@
-# Intelligent EKS Incident Investigation with AWS DevOps Agent
-*Automatically detect, investigate, and diagnose EKS infrastructure incidents using AWS DevOps Agent — reducing mean time to resolution from hours to minutes*
+# Intelligent EKS Incident Investigation with AWS Ops Agent
+*Automatically detect, investigate, and diagnose EKS infrastructure incidents using AWS Ops Agent — reducing mean time to resolution from hours to minutes*
 
 ## Overview
 
-When a microservice running on EKS fails, on-call engineers spend 30–60 minutes manually checking pods, logs, database connectivity, and security groups before identifying the root cause. This demo deploys a 3-service payment platform on Amazon EKS, wires CloudWatch alarms to the AWS DevOps Agent, and lets you inject real incidents to watch the agent investigate automatically.
+When a microservice running on EKS fails, on-call engineers spend 30–60 minutes manually checking pods, logs, database connectivity, and security groups before identifying the root cause. This demo deploys a 3-service payment platform on Amazon EKS, wires CloudWatch alarms to the AWS Ops Agent, and lets you inject real incidents to watch the agent investigate automatically.
 
-The demo includes a **AWS DevOps Agent Lab** — a built-in control center for injecting failures, managing agent skills, viewing investigation logs, and monitoring account usage. No manual investigation required.
+The demo includes a **AWS Ops Agent Lab** — a built-in control center for injecting failures, managing agent skills, viewing investigation logs, and monitoring account usage. No manual investigation required.
 
 ## At a Glance
 
 - **Duration**: ~25 min deployment + ~10 min demo
 - **Difficulty**: Intermediate
 - **Target Audience**: SREs, DevOps Engineers, Platform Engineers
-- **Key Technologies**: Amazon EKS, AWS DevOps Agent, CloudWatch, RDS PostgreSQL, Cognito, CloudFront, AWS CDK (TypeScript), Kiro Power (AWS MCP Server)
+- **Key Technologies**: Amazon EKS, AWS Ops Agent, CloudWatch, RDS PostgreSQL, Cognito, CloudFront, AWS CDK (TypeScript), Kiro Power (AWS MCP Server)
 - **Estimated Cost**: ~$6.50/day while running — see [Cost Estimate](#cost-estimate)
 
-## DevOps Agent Features Demonstrated
+## AWS Ops Agent Features Demonstrated
 
 | Feature | How It's Shown |
 |---------|---------------|
@@ -24,7 +24,7 @@ The demo includes a **AWS DevOps Agent Lab** — a built-in control center for i
 | **On-demand Chat** | Ask the agent about platform issues → get structured reports with SLA and revenue impact |
 | **Account Usage & Quotas** | Live usage dashboard in the Lab UI (investigation, evaluation, on-demand hours) |
 | **Agent tasks** | Recent tasks of the Agent Space (investigations, evaluations, chats) with tool calls, skills loaded and summaries |
-| **Kiro Power (IDE Integration)** | Use the AWS DevOps Agent Power in Kiro to investigate, map topology, and review architecture — without leaving the IDE |
+| **Kiro Power (IDE Integration)** | Use the AWS Ops Agent Power in Kiro to investigate, map topology, and review architecture — without leaving the IDE |
 
 ## Interactive Demo
 
@@ -39,7 +39,7 @@ Experience this demo in an interactive click-through walkthrough:
 The platform has three layers:
 
 - **Application Layer** — CloudFront serves the React portal from S3 and routes API traffic through an NLB to three microservices running on EKS (Merchant Gateway, Payment Processor, Webhook Service), backed by RDS PostgreSQL and SQS for async webhook delivery.
-- **Observability & Incident Response** — Fluent Bit ships container logs to CloudWatch. Metric filters trigger alarms that flow through SNS → Lambda (HMAC-signed) → AWS DevOps Agent, which automatically investigates pods, logs, RDS connectivity, and security groups to deliver a root cause analysis.
+- **Observability & Incident Response** — Fluent Bit ships container logs to CloudWatch. Metric filters trigger alarms that flow through SNS → Lambda (HMAC-signed) → AWS Ops Agent, which automatically investigates pods, logs, RDS connectivity, and security groups to deliver a root cause analysis.
 - **CI/CD Pipeline** — CodeBuild builds container images from S3 source bundles into ECR. AWS CDK (10 stacks, including the Agent Space) provisions all infrastructure, and Kustomize manages Kubernetes manifests per environment.
 
 See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the full architecture documentation including network design, security model, and data flows.
@@ -160,14 +160,14 @@ Root cause analysis + remediation steps delivered
 
 No human intervention needed between the crash and the diagnosis.
 
-## DevOps Agent Lab
+## AWS Ops Agent Lab
 
 The Lab is a built-in demo control center accessible via the 🧪 icon in the portal (lower right hand corner): two Lambda functions outside the EKS cluster, an API Gateway and a Cloudscape page. The injection engine is the repository's shared mechanism ([`shared/devops-agent/lab/`](../../shared/devops-agent/README.md)); everything else (scenarios, handlers, API routes, UI) is this demo's own, in `lab/` and `services/merchant-portal/src/lab/`, and serves as the reference other demos adapt.
 
 **How it works:**
 - `lab/scenarios.yaml` is the single source of truth: it defines the scenarios (handler, auto-revert timeout, walkthrough text) and the custom skill. The Lab UI renders whatever it finds there; adding a scenario means one YAML entry plus one inject/revert/probe handler in `lab/handlers.py`.
 - Every injection is one **Lambda durable function** execution (the *engine*): `inject` → `await-rollback` (waits up to `autoRevertSeconds`, 10 minutes by default, for the presenter to click Rollback) → `revert`. If nobody clicks, the wait times out and the revert runs anyway, so nothing stays broken if the browser is closed. There is no state store: the cluster says what is injected, the execution history says where the run is.
-- The *API* Lambda (behind API Gateway, reached through CloudFront `/admin/*`) probes the cluster live, starts engine runs through the `live` alias, resolves the run's callback on Rollback, and reads the DevOps Agent API (SigV4-signed, cross-region) for usage and investigation data.
+- The *API* Lambda (behind API Gateway, reached through CloudFront `/admin/*`) probes the cluster live, starts engine runs through the `live` alias, resolves the run's callback on Rollback, and reads the AWS Ops Agent API (SigV4-signed, cross-region) for usage and investigation data.
 - Both functions run in the VPC with a kubectl Lambda layer; EKS authentication uses STS presigned URLs (same mechanism as `aws eks get-token`).
 - The Lab refuses a second injection while one is running: one scenario at a time keeps the investigation unambiguous.
 
@@ -180,8 +180,8 @@ The Lab is a built-in demo control center accessible via the 🧪 icon in the po
 | 🔥 Scenarios | `GET /admin/scenarios`, `POST/DELETE /admin/scenarios/{id}/inject` | `lab/scenarios.yaml`; engine durable function |
 | Live status | `GET /admin/status` | kubectl + CloudWatch + durable execution history |
 | 🧠 Skill | N/A (copy-paste to Operator Access) | `lab/scenarios.yaml` (`skills`) |
-| 📋 Investigations | `GET /admin/logs` | DevOps Agent API (list-backlog-tasks, list-executions, list-journal-records) |
-| 📊 Usage | `GET /admin/usage` | DevOps Agent API (get-account-usage) |
+| 📋 Investigations | `GET /admin/logs` | AWS Ops Agent API (list-backlog-tasks, list-executions, list-journal-records) |
+| 📊 Usage | `GET /admin/usage` | AWS Ops Agent API (get-account-usage) |
 
 ## Run the Demo
 
@@ -191,14 +191,14 @@ Here is a suggested demonstration workflow:
 
 Open the Portal URL, log in with `demo-merchant-1` / `DemoPass2026!`, browse the catalog, and authorize a payment. This proves the platform is healthy before the incident.
 
-### 2. Open the DevOps Agent Lab
+### 2. Open the AWS Ops Agent Lab
 
 Click the 🧪 lab icon in the bottom-right corner of the portal. The Lab has four sections:
 
 - **🔥 Scenarios** — inject real infrastructure failures; each card shows live pods, replicas and alarm state, the auto-revert countdown and the engine run's steps
 - **🧠 Skill** — create a custom skill to teach the agent your business context (copy-paste fields)
 - **📋 Agent tasks** — recent tasks of the Agent Space with metrics (tool calls, skills loaded, duration)
-- **📊 Usage** — DevOps Agent account usage and estimated cost
+- **📊 Usage** — AWS Ops Agent account usage and estimated cost
 
 ### 3. Inject a failure (automated investigation)
 
@@ -213,7 +213,7 @@ Wait ~2 minutes for the CloudWatch alarm to fire. The agent starts investigating
 
 ### 4. Watch the investigation
 
-Open the DevOps Agent Operator Access (link in the Lab UI) to watch the agent:
+Open the AWS Ops Agent Operator Access (link in the Lab UI) to watch the agent:
 - Check pod status and read container logs
 - Inspect RDS database connectivity
 - Review security groups and recent changes
@@ -237,11 +237,11 @@ This demonstrates how custom skills add business context the agent can't discove
 
 Without the skill, the agent reports technical findings only. With the skill, it adds business context, SLA tracking, and compliance assessment.
 
-### 6. Demo the Kiro Power for DevOps Agent
+### 6. Demo the Kiro Power for AWS Ops Agent
 
-This demonstrates how a developer can leverage the DevOps Agent directly from their IDE to review architecture, map topology, and understand dependencies before making changes — the daily workflow, not just emergency incident response. No need to switch to the AWS console or Operator Access.
+This demonstrates how a developer can leverage the AWS Ops Agent directly from their IDE to review architecture, map topology, and understand dependencies before making changes — the daily workflow, not just emergency incident response. No need to switch to the AWS console or Operator Access.
 
-**Setup** (one-time): Install the AWS DevOps Agent Power in Kiro:
+**Setup** (one-time): Install the AWS Ops Agent Power in Kiro:
 
 [![Add to Kiro](https://kiro.dev/images/add-to-kiro.svg)](https://kiro.dev/launch/powers/aws-devops-agent)
 
@@ -279,7 +279,7 @@ All stack IDs include the region suffix for multi-region deployment support.
 | `DevOpsAgentEksFrontend-{region}` | Frontend | CloudFront distribution, S3 bucket with OAC |
 | `DevOpsAgentEksMonitoring-{region}` | Observability | CloudWatch log groups, metric filters, alarms, SNS topic |
 | `DevOpsAgentEksAgentSpace-{agent-region}` | Agent onboarding | Agent Space, IAM roles, operator app, AWS association, webhook + secret |
-| `DevOpsAgentEksDevOpsAgent-{region}` | Incident response | SNS → Lambda → DevOps Agent webhook (secret imported by ARN) |
+| `DevOpsAgentEksDevOpsAgent-{region}` | Incident response | SNS → Lambda → AWS Ops Agent webhook (secret imported by ARN) |
 | `DevOpsAgentEksFailureSimulatorApi-{region}` | Lab | API Gateway, API Lambda (kubectl), engine Lambda durable function (`live` alias) |
 
 ## Project Structure
@@ -322,12 +322,12 @@ The demo does not deploy from this folder alone. It uses these files from the re
 
 | File | Used by | For |
 |---|---|---|
-| `shared/scripts/check-prerequisites.ps1` / `.sh` | `deploy-all.ps1` / `.sh` | Tooling, credentials and region checks; DevOps Agent availability |
+| `shared/scripts/check-prerequisites.ps1` / `.sh` | `deploy-all.ps1` / `.sh` | Tooling, credentials and region checks; AWS Ops Agent availability |
 | `shared/devops-agent/agent-space/cdk/agent-space.ts` + `lambda/webhook-provisioner/` | `cdk/lib/devops-agent-space-stack.ts` | `DevOpsAgentSpace` construct: IAM roles, Agent Space, operator app, AWS association, webhook (custom resource, secret in Secrets Manager) |
 | `shared/devops-agent/agent-space/cdk/alarm-trigger.ts` + `lambda/alarm-trigger/` | `cdk/lib/devops-agent-stack.ts` | `AlarmTrigger` construct: SNS → Lambda → HMAC-signed incident on the webhook |
 | `shared/devops-agent/lab/cdk/lab-engine.ts` | `cdk/lib/failure-simulator-api-stack.ts` | `LabEngine` construct: the two Lab Lambda functions, their role, the `live` alias, the code bundle |
 | `shared/devops-agent/lab/lambda/engine.py` | `lab/engine_main.py`, `lab/api.py` | The durable inject → wait for rollback → revert execution and its control plane |
-| `shared/devops-agent/lab/lambda/devops_agent.py` | `lab/api.py` | Agent tasks and spend, read from the DevOps Agent data plane |
+| `shared/devops-agent/lab/lambda/devops_agent.py` | `lab/api.py` | Agent tasks and spend, read from the AWS Ops Agent data plane |
 | `shared/devops-agent/lab/lambda/requirements.txt` | the bundle | Durable execution SDK, PyYAML |
 
 At synth time the construct copies the three Python files next to this demo's `lab/*.py`
@@ -347,7 +347,7 @@ All costs approximate, based on `us-east-1` pricing.
 | NAT Gateway | 1 gateway + data processing | $32 |
 | CloudWatch | Log groups, metrics, alarms | $15 |
 | RDS PostgreSQL | db.t3.micro, single-AZ | $14 |
-| DevOps Agent | Investigation hours ($29.88/hr) | ~$5 (demo usage) |
+| AWS Ops Agent | Investigation hours ($29.88/hr) | ~$5 (demo usage) |
 | CloudFront + S3 + ECR + Secrets | Minimal demo traffic | ~$8 |
 
 ### Cost Optimization
@@ -399,7 +399,7 @@ bash scripts/cleanup.sh              # Bash
 .\scripts\cleanup.ps1                # PowerShell
 ```
 
-The cleanup script deletes all resources in reverse dependency order: CloudFormation stacks, ECR images, EKS kubectl-managed resources, RDS instance, S3 buckets, Secrets Manager secrets, CloudWatch log groups, DevOps Agent Space, and IAM roles.
+The cleanup script deletes all resources in reverse dependency order: CloudFormation stacks, ECR images, EKS kubectl-managed resources, RDS instance, S3 buckets, Secrets Manager secrets, CloudWatch log groups, AWS Ops Agent Space, and IAM roles.
 
 ## Contributing
 
