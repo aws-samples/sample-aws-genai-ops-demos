@@ -16,7 +16,7 @@ This design adds a second EventBridge ingestion path that feeds AWS Security Hub
 Security Hub event out into **one Step Functions execution per qualifying finding**, each carrying the
 *exact same* normalized `workflowInput` contract the Health path already produces. From `TriggerInvestigation`
 onward, nothing changes: the same state machine, Investigation Trigger, Investigation Callback, OpsCenter
-Creator, and Notifier run unchanged. The DevOps Agent skill gains an additive security-finding branch that
+Creator, and Notifier run unchanged. The AWS Ops Agent skill gains an additive security-finding branch that
 emits the *same* output sections the callback parser depends on, selected via a new inline prompt tag
 `[EVENT_TYPE:securityhub-finding]` added through the same mechanism as the existing `[CORRELATION_ID]` /
 `[INVESTIGATION_ID]` / `[JIRA_CONFIG]` tags.

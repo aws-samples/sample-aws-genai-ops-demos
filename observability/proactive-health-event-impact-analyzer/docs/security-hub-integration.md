@@ -218,7 +218,7 @@ tags. The tag is emitted solely when the normalized `service` equals
 `'SecurityHub'`; for Health events it is absent and the Health prompt is
 byte-identical.
 
-The DevOps Agent skill (`devops-agent-skill/SKILL.md`) uses this tag to select
+The AWS Ops Agent skill (`devops-agent-skill/SKILL.md`) uses this tag to select
 its **Security Hub Finding Impact Assessment** path. That path starts from the
 already-known finding resource ARNs (rather than discovering resources),
 correlates them with the topology/teams, assesses real impact and blast radius,

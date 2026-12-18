@@ -21,14 +21,14 @@
 | **Throughput alarm** | Metric math: `(TunnelDataIn + TunnelDataOut) × 8 / 300 < 100 bps`. Detects performance degradation while tunnels remain technically UP. Deployed with actions disabled. |
 | **Route-withdrawn alarm** | CloudWatch Logs metric filter on `"WITHDRAWN"` in VPN tunnel logs → custom metric → alarm. Detects BGP route changes. Deployed with actions disabled. |
 | **SNS Topic** | `vpn-demo-tunnel-alarm` — all 4 alarms publish here. |
-| **Webhook Lambda** | Receives SNS notifications, constructs an HMAC-signed payload, and sends it to the DevOps Agent webhook endpoint. Only created when webhook URL is provided. |
+| **Webhook Lambda** | Receives SNS notifications, constructs an HMAC-signed payload, and sends it to the AWS Ops Agent webhook endpoint. Only created when webhook URL is provided. |
 | **VPN Tunnel Logs** | CloudWatch Logs group `/vpn-demo/tunnel-logs` — receives IKE and BGP logs from both tunnels in JSON format. |
 
 ### Intelligence Layer
 
 | Component | Details |
 |-----------|---------|
-| **AWS DevOps Agent** | Receives webhook alerts, reads VPN tunnel logs and CloudWatch metrics, queries the MCP server for business context, and produces root-cause analysis. |
+| **AWS Ops Agent** | Receives webhook alerts, reads VPN tunnel logs and CloudWatch metrics, queries the MCP server for business context, and produces root-cause analysis. |
 | **MCP Server** | Lambda behind API Gateway (REST + API key). Implements JSON-RPC 2.0 with 3 tools: `get_service_dependencies`, `get_cost_impact`, `get_compliance_status`. |
 | **Operator App** | Web UI for on-demand chat with the agent — used for scenarios like traffic-selector and bgp-route-withdraw where time-scoped prompts produce better results. |
 

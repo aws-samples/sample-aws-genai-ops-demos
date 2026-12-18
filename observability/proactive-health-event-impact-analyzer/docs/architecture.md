@@ -77,12 +77,12 @@
 
 Uses the **Wait for Task Token** integration pattern:
 
-1. Triggers DevOps Agent investigation via webhook
+1. Triggers AWS Ops Agent investigation via webhook
 2. Stores the task token in DynamoDB (keyed by incident ID)
 3. Pauses execution until the investigation completes (up to 30 min heartbeat)
 4. Resumes when the callback Lambda sends `SendTaskSuccess`
 
-### 3. DevOps Agent Integration
+### 3. AWS Ops Agent Integration
 
 **Custom Skill** (`devops-agent-skill/SKILL.md`):
 - Teaches the agent a structured methodology for Health event impact assessment
@@ -98,7 +98,7 @@ Uses the **Wait for Task Token** integration pattern:
 - The agent's session policy strips SSM access, so the config must come from the trigger Lambda
 
 **Trigger (outbound):**
-- Sends HMAC-authenticated webhook to DevOps Agent
+- Sends HMAC-authenticated webhook to AWS Ops Agent
 - Includes health event details, affected resources, investigation questions, and Jira routing config
 
 **Callback (inbound):**
@@ -106,7 +106,7 @@ Uses the **Wait for Task Token** integration pattern:
 - Retrieves the stored task token from DynamoDB
 - Reads the agent's recent assistant journal messages and merges the report per section (summary and findings from the most recent message that has them, recommendations from the most recent message that has the actions section)
 - Parses `## Key Findings` (top-level bullets only) into findings; the priority is the highest explicit severity among them, with the intake priority used only when none is stated
-- Replaces a missing or first-person/process-narration `## Summary` with a fail-safe text (output did not match the expected format; open the DevOps Agent console)
+- Replaces a missing or first-person/process-narration `## Summary` with a fail-safe text (output did not match the expected format; open the AWS Ops Agent console)
 - Sends investigation results back to Step Functions
 
 ### 4. OpsCenter Integration (Systems Manager)
@@ -114,7 +114,7 @@ Uses the **Wait for Task Token** integration pattern:
 **OpsCenter Creator Lambda** — runs after the "Has Findings?" choice when impact is detected:
 
 - Creates an **OpsItem** in AWS Systems Manager OpsCenter for persistent tracking
-- Maps DevOps Agent priority to OpsItem severity (CRITICAL→1, HIGH→2, MEDIUM→3, LOW→4)
+- Maps AWS Ops Agent priority to OpsItem severity (CRITICAL→1, HIGH→2, MEDIUM→3, LOW→4)
 - Maps Health event category to OpsItem category (issue→Availability, abuse→Security, etc.)
 - Attaches structured **OperationalData** — health event ARN, source account, service, region, priority, findings JSON, recommendations JSON, affected resources, and the agent investigation link
 - Constructs related resource ARNs from affected entity IDs for console linkage
@@ -138,7 +138,7 @@ Uses the **Wait for Task Token** integration pattern:
 ## Security Considerations
 
 - Lambda functions use least-privilege IAM roles scoped to specific resource ARNs
-- DevOps Agent webhook uses HMAC authentication
+- AWS Ops Agent webhook uses HMAC authentication
 - Webhook secret stored in SSM Parameter Store SecureString (fetched at runtime with 5-min cache)
 - SNS topic encrypted with KMS and enforces HTTPS-only publishing
 - All Lambda logs have environment-aware retention (90 days production, 14 days staging)

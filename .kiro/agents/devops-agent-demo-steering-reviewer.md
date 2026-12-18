@@ -38,7 +38,7 @@ deploy script prints cost and duration first, waits for readiness where CloudFor
 cannot, registers the capability, and ends with the Lab URL and credentials. Teardown
 removes the Agent Space.
 
-**Lab UI guide.** Own page, full width, no top navigation, title "AWS DevOps Agent Demo
+**Lab UI guide.** Own page, full width, no top navigation, title "AWS Ops Agent Demo
 Lab". Every value labelled; "Failure injection" states; facts from the probe; the engine run
 as Steps; one scenario at a time; sticky banner; three polls before "unreachable". The
 capability panel shows registration **state**, instructions only when missing. Trigger link

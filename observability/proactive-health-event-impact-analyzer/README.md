@@ -1,12 +1,12 @@
 # Proactive AWS Health Event Impact Analyzer
 
-## Use AWS DevOps Agent to triage and route AWS Health event impact
+## Use AWS Ops Agent to triage and route AWS Health event impact
 
-> **This is a sample application** demonstrating how to build automated AWS Health event impact assessment and multi-team notification routing using AWS DevOps Agent. Use it as a reference architecture or starting point for your own implementation.
+> **This is a sample application** demonstrating how to build automated AWS Health event impact assessment and multi-team notification routing using AWS Ops Agent. Use it as a reference architecture or starting point for your own implementation.
 
 ## Overview
 
-When AWS Health publishes an event — scheduled maintenance, operational issues, or service degradation — this sample solution automatically triggers an AI-powered investigation using AWS DevOps Agent. The agent analyzes your application topology to determine blast radius, identifies affected teams from resource tags, and routes notifications through team-specific channels (email, Slack, MS Teams).
+When AWS Health publishes an event — scheduled maintenance, operational issues, or service degradation — this sample solution automatically triggers an AI-powered investigation using AWS Ops Agent. The agent analyzes your application topology to determine blast radius, identifies affected teams from resource tags, and routes notifications through team-specific channels (email, Slack, MS Teams).
 
 The same pipeline also ingests **AWS Security Hub findings**. CRITICAL findings (delivered natively on EventBridge as `Security Hub Findings - Imported`) are correlated against your topology to determine whether — and whom — a security finding actually impacts, reusing the same investigation, OpsItem, and notification path. See [docs/security-hub-integration.md](./docs/security-hub-integration.md).
 
@@ -14,7 +14,7 @@ The same pipeline also ingests **AWS Security Hub findings**. CRITICAL findings 
 ## Learn More
 
 - **Interactive demo:** [Watch the guided walkthrough on Storylane](https://amazon.storylane.io/share/aogsgwacfvtb)
-- **Blog post:** [Use AWS DevOps Agent to triage and route AWS Health event impact](https://aws.amazon.com/blogs/mt/use-aws-devops-agent-to-triage-and-route-aws-health-event-impact/)
+- **Blog post:** [Use AWS Ops Agent to triage and route AWS Health event impact](https://aws.amazon.com/blogs/mt/use-aws-devops-agent-to-triage-and-route-aws-health-event-impact/)
 
 
 ## At a Glance
@@ -24,7 +24,7 @@ The same pipeline also ingests **AWS Security Hub findings**. CRITICAL findings 
 | **Duration** | 20 minutes (deployment) |
 | **Difficulty** | Intermediate |
 | **Target Audience** | SREs, Platform Engineers, DevOps Engineers |
-| **Key Technologies** | AWS DevOps Agent, Step Functions, EventBridge, Lambda, DynamoDB, SNS, Secrets Manager, Systems Manager OpsCenter |
+| **Key Technologies** | AWS Ops Agent, Step Functions, EventBridge, Lambda, DynamoDB, SNS, Secrets Manager, Systems Manager OpsCenter |
 | **Estimated Cost** | ~$5-15/month (varies with event volume) |
 
 ## Interactive Demo
@@ -65,13 +65,13 @@ See [ARCHITECTURE.md](./ARCHITECTURE.md) for detailed component descriptions and
 
 ## Prerequisites
 
-- Deploy in a Region where AWS DevOps Agent is generally available. The setup
-  probes the DevOps Agent API in your resolved Region, but the API can respond
+- Deploy in a Region where AWS Ops Agent is generally available. The setup
+  probes the AWS Ops Agent API in your resolved Region, but the API can respond
   in Regions where the service is not yet fully launched (no console support).
   **As of today, deploy only to a Region listed in the official
-  [AWS DevOps Agent supported Regions](https://docs.aws.amazon.com/devopsagent/latest/userguide/about-aws-devops-agent-supported-regions.html)**
-  to get full functionality including the DevOps Agent console.
-- AWS account with permissions to create IAM roles, Lambda, Step Functions, DynamoDB, SNS, SSM, Secrets Manager, and AWS DevOps Agent (`AWS::DevOpsAgent::*`) resources
+  [AWS Ops Agent supported Regions](https://docs.aws.amazon.com/devopsagent/latest/userguide/about-aws-devops-agent-supported-regions.html)**
+  to get full functionality including the AWS Ops Agent console.
+- AWS account with permissions to create IAM roles, Lambda, Step Functions, DynamoDB, SNS, SSM, Secrets Manager, and AWS Ops Agent (`AWS::DevOpsAgent::*`) resources
 - AWS CLI v2.34.20+ installed and authenticated (`aws sts get-caller-identity` should work)
 - Node.js 24+ and npm installed (Lambda functions run on Node.js 24)
 - An active [CloudTrail trail](https://docs.aws.amazon.com/awscloudtrail/latest/userguide/cloudtrail-create-a-trail-using-the-console-first-time.html) capturing management events in the deployment region
@@ -79,7 +79,7 @@ See [ARCHITECTURE.md](./ARCHITECTURE.md) for detailed component descriptions and
 
 ### Regions
 
-By default everything — the CDK stack *and* the DevOps Agent Space — deploys to your **current region**, resolved from your AWS config. Nothing to set.
+By default everything — the CDK stack *and* the AWS Ops Agent Space — deploys to your **current region**, resolved from your AWS config. Nothing to set.
 
 To place the Agent Space in a different region, set `DEVOPS_AGENT_REGION` before deploying:
 
@@ -91,13 +91,13 @@ $env:DEVOPS_AGENT_REGION = "eu-west-1"   # Agent Space here; stack stays in your
 export DEVOPS_AGENT_REGION=eu-west-1
 ```
 
-An Agent Space monitors resources across *all* regions of an associated account, so it does not need to sit with your stack. See [shared/README.md](../../shared/README.md#aws-devops-agent-region) for the full convention.
+An Agent Space monitors resources across *all* regions of an associated account, so it does not need to sit with your stack. See [shared/README.md](../../shared/README.md#aws-ops-agent-region) for the full convention.
 
 > **⚠️ Splitting the regions breaks the callback step.** `aws.aidevops` publishes investigation-completion events in the Agent Space region, but the EventBridge rule that resumes Step Functions lives in the deploy region — and EventBridge does not cross regions on its own. Keep both the same unless you have set up cross-region event forwarding. The wizard warns you when it detects a split.
 
 The [setup wizard](#deployment) handles everything else automatically via CDK
-(`DevOpsAgentSpaceStack` — see [ARCHITECTURE.md](./ARCHITECTURE.md#aws-devops-agent-provisioning)):
-- Creates the DevOps Agent Space and configures topology discovery
+(`DevOpsAgentSpaceStack` — see [ARCHITECTURE.md](./ARCHITECTURE.md#aws-ops-agent-provisioning)):
+- Creates the AWS Ops Agent Space and configures topology discovery
 - Creates IAM roles with correct trust policies
 - Generates the webhook for triggering investigations (HMAC secret stored directly in Secrets Manager)
 - Bootstraps and deploys the CDK stacks
@@ -116,16 +116,16 @@ The wizard will:
 1. Prompt for target AWS region (always first)
 2. Check prerequisites (AWS CLI v2.34.20+, CDK, credentials)
 3. Configure notification channels (email, Slack, MS Teams) — optional
-4. Deploy the DevOps Agent Space stack (Agent Space, IAM roles, operator app,
+4. Deploy the AWS Ops Agent Space stack (Agent Space, IAM roles, operator app,
    AWS account association, and the eventChannel webhook — see
-   [ARCHITECTURE.md](./ARCHITECTURE.md#aws-devops-agent-provisioning)), then
+   [ARCHITECTURE.md](./ARCHITECTURE.md#aws-ops-agent-provisioning)), then
    read back its outputs and deploy the main stack with
    `--require-approval broadening`
 5. (Optional) Register the Atlassian Jira MCP server and associate it with
    the now-deployed Agent Space
 
 Steps 3–5 handle notification and Jira secrets: Slack/MS Teams webhook URLs go
-to SSM Parameter Store SecureString; the DevOps Agent webhook secret is
+to SSM Parameter Store SecureString; the AWS Ops Agent webhook secret is
 written directly to Secrets Manager by CDK and never passes through this
 script.
 
@@ -136,7 +136,7 @@ account association, and the webhook with direct `aws devops-agent` CLI calls
 from the wizard. If you deployed with one of those versions, re-running the
 current wizard **creates a brand-new Agent Space** (CDK-managed) rather than
 adopting your existing one — `AWS::DevOpsAgent::AgentSpace` has no import
-mechanism, and the DevOps Agent API allows duplicate names, so the deploy
+mechanism, and the AWS Ops Agent API allows duplicate names, so the deploy
 won't fail, it'll just leave you with two Agent Spaces both named
 `health-event-analyzer`.
 
@@ -164,8 +164,8 @@ npx ts-node scripts/cleanup.ts
 > into the second's context yourself.
 
 The app now has two stacks: `HealthEventAnalyzerAgentSpace-<region>` (the
-DevOps Agent Space, IAM roles, operator app, account association, and
-webhook — see [ARCHITECTURE.md](./ARCHITECTURE.md#aws-devops-agent-provisioning))
+AWS Ops Agent Space, IAM roles, operator app, account association, and
+webhook — see [ARCHITECTURE.md](./ARCHITECTURE.md#aws-ops-agent-provisioning))
 and `HealthEventAnalyzerStack-<region>` (everything else). Deploy the first,
 read its outputs, then deploy the second with those outputs as context:
 
@@ -209,7 +209,7 @@ npx cdk deploy HealthEventAnalyzerStack-$AWS_REGION \
 The Slack/MS Teams webhook URLs are still stored in **SSM Parameter Store
 SecureString** — not passed as CloudFormation parameters. For manual
 deployment, create them before deploying the main stack (unrelated to the
-DevOps Agent webhook secret above, which CDK provisions directly):
+AWS Ops Agent webhook secret above, which CDK provisions directly):
 
 ```bash
 aws ssm put-parameter --name "/health-analyzer/production/slack-webhook-url" \
@@ -249,9 +249,9 @@ If no team routing is configured, the system automatically falls back to **defau
 
 This ensures notifications are always delivered even in a fresh deployment with no team configuration.
 
-### DevOps Agent Custom Skill
+### AWS Ops Agent Custom Skill
 
-Upload the skill definition from `devops-agent-skill/SKILL.md` to your DevOps Agent Space. This teaches the agent the structured methodology for Health event impact assessment. The skill requires `## Key Findings` whenever there is impact, with every bullet's bold label naming an affected workload/resource (never a mitigation/Jira/tracking status); when the agent's output doesn't match the expected schema, the callback Lambda fails safe to a neutral summary ("The investigation output did not match the expected format and could not be summarized automatically. Open the investigation in the DevOps Agent console to review the full findings.") instead of leaking unvalidated or chain-of-thought text, and no placeholder finding is created from that text. The same fail-safe applies when `## Summary` is missing or reads as first-person/process narration (for example "I now have...", "Let me..."). The skill also requires the agent's final message to be the complete structured report (all six headings), with every `## Recommended Actions` row self-contained (the concrete command or step inline, never a reference to text outside the table). The callback reads the agent's recent assistant messages (up to 3 pages of 100 journal records) and takes each section from the most recent message that contains it, so a corrected recommendations table sent after a sub-agent finishes replaces the earlier one. Findings come only from `## Key Findings`; there is no fallback to `## Answers to Your Questions` or the rest of the text, so a missing section yields no findings. Only top-level bullets count as findings (indented sub-bullets are explanation), and bullets whose bold label is a meta label (`Mitigation`, `Jira`, `Tracking`, `Impact`, `Severity`, `Root Cause`, `Action`, `Status`, ...) or a date are skipped. The reported priority is the highest explicit severity among the accepted findings; the intake priority is used only when no finding states one, and no finding shown in the notification body is ranked above the reported priority.
+Upload the skill definition from `devops-agent-skill/SKILL.md` to your AWS Ops Agent Space. This teaches the agent the structured methodology for Health event impact assessment. The skill requires `## Key Findings` whenever there is impact, with every bullet's bold label naming an affected workload/resource (never a mitigation/Jira/tracking status); when the agent's output doesn't match the expected schema, the callback Lambda fails safe to a neutral summary ("The investigation output did not match the expected format and could not be summarized automatically. Open the investigation in the AWS Ops Agent console to review the full findings.") instead of leaking unvalidated or chain-of-thought text, and no placeholder finding is created from that text. The same fail-safe applies when `## Summary` is missing or reads as first-person/process narration (for example "I now have...", "Let me..."). The skill also requires the agent's final message to be the complete structured report (all six headings), with every `## Recommended Actions` row self-contained (the concrete command or step inline, never a reference to text outside the table). The callback reads the agent's recent assistant messages (up to 3 pages of 100 journal records) and takes each section from the most recent message that contains it, so a corrected recommendations table sent after a sub-agent finishes replaces the earlier one. Findings come only from `## Key Findings`; there is no fallback to `## Answers to Your Questions` or the rest of the text, so a missing section yields no findings. Only top-level bullets count as findings (indented sub-bullets are explanation), and bullets whose bold label is a meta label (`Mitigation`, `Jira`, `Tracking`, `Impact`, `Severity`, `Root Cause`, `Action`, `Status`, ...) or a date are skipped. The reported priority is the highest explicit severity among the accepted findings; the intake priority is used only when no finding states one, and no finding shown in the notification body is ranked above the reported priority.
 
 > **Updating an existing deployment**: changes to `SKILL.md` take effect only after you re-upload it to the Agent Space (there is no CLI/API for skill upload; see [docs/jira-integration.md](./docs/jira-integration.md#step-5--re-upload-the-agent-skill)). Changes to the parser and notifier take effect only after you re-bundle the Lambda functions (`npm run bundle` in `infrastructure/cdk`) and redeploy the main stack.
 
@@ -259,7 +259,7 @@ See [docs/configuration-guide.md](./docs/configuration-guide.md) for complete se
 
 ### Jira Integration
 
-The DevOps Agent can auto-file Jira tickets for confirmed-impact Health events using the [Atlassian Rovo MCP Server](https://support.atlassian.com/atlassian-rovo-mcp-server/docs/getting-started-with-the-atlassian-remote-mcp-server/). The setup wizard can configure this automatically.
+The AWS Ops Agent can auto-file Jira tickets for confirmed-impact Health events using the [Atlassian Rovo MCP Server](https://support.atlassian.com/atlassian-rovo-mcp-server/docs/getting-started-with-the-atlassian-remote-mcp-server/). The setup wizard can configure this automatically.
 
 See [docs/jira-integration.md](./docs/jira-integration.md) for the complete setup guide.
 
@@ -278,8 +278,8 @@ See [docs/multi-account-setup.md](./docs/multi-account-setup.md) for the full mu
 
 1. **Event Capture**: EventBridge rules capture AWS Health events (maintenance, issues, abuse)
 2. **Workflow Start**: Event Router Lambda normalizes the event and starts a Step Functions execution
-3. **Investigation**: The workflow triggers DevOps Agent via HMAC-authenticated webhook, then waits for results using the Task Token pattern
-4. **AI Analysis**: DevOps Agent queries its topology to find affected workloads, traces dependency chains, checks redundancy, and identifies owning teams
+3. **Investigation**: The workflow triggers AWS Ops Agent via HMAC-authenticated webhook, then waits for results using the Task Token pattern
+4. **AI Analysis**: AWS Ops Agent queries its topology to find affected workloads, traces dependency chains, checks redundancy, and identifies owning teams
 5. **Callback**: When the investigation completes, an EventBridge event triggers the Callback Lambda which reads the agent's journal messages, merges the report sections, and resumes Step Functions
 6. **OpsItem Creation**: If impact is detected, an OpsItem is created in AWS Systems Manager OpsCenter with severity, findings, and investigation link
 7. **Notification**: The Notifier Lambda routes alerts to each affected team through their preferred channels, including a link to the OpsItem
@@ -295,9 +295,9 @@ See [docs/multi-account-setup.md](./docs/multi-account-setup.md) for the full mu
 | DynamoDB | ~$1 | On-demand, three tables with minimal storage |
 | EventBridge | ~$0.50 | Rule evaluations |
 | SNS | ~$0.50 | Email notifications |
-| Secrets Manager | ~$0.40 | One secret for the DevOps Agent webhook HMAC key |
+| Secrets Manager | ~$0.40 | One secret for the AWS Ops Agent webhook HMAC key |
 | Systems Manager OpsCenter | ~$0 | Free tier covers typical usage |
-| DevOps Agent | Included | Part of AWS DevOps Agent pricing |
+| AWS Ops Agent | Included | Part of AWS Ops Agent pricing |
 | **Total** | **~$5-15/month** | Varies with Health event volume |
 
 Cost optimization: All resources use on-demand/pay-per-request pricing. No idle costs when no Health events occur.
@@ -361,7 +361,7 @@ aws lambda invoke \
   /tmp/test-response.json && cat /tmp/test-response.json
 ```
 
-This triggers the full flow: Event Router → Step Functions → DevOps Agent → Callback → OpsItem → Notifications.
+This triggers the full flow: Event Router → Step Functions → AWS Ops Agent → Callback → OpsItem → Notifications.
 
 ### Available Test Events
 

@@ -33,7 +33,7 @@ In the webhook trigger step, add these variables:
 | `summary` | Text | One-line description of the impact |
 | `findings` | Text | Affected resources with severity (`See investigation details` when none could be parsed) |
 | `recommendations` | Text | Recommended actions list |
-| `investigation_link` | Text | Direct URL to DevOps Agent investigation |
+| `investigation_link` | Text | Direct URL to AWS Ops Agent investigation |
 
 > `recommendations` may read `"Review in DevOps Agent console: <link>"` instead of the
 > bare string when no recommendations could be parsed but an investigation link is
@@ -141,7 +141,7 @@ Incoming webhooks receive rich Slack Block Kit messages with:
 - Color-coded severity (red for CRITICAL, orange for HIGH, yellow for MEDIUM)
 - Structured sections for findings and recommendations
 - Clickable investigation link
-- Context footer with DevOps Agent attribution
+- Context footer with AWS Ops Agent attribution
 
 ---
 

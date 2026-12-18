@@ -1,4 +1,4 @@
-# Architecture: FSx for Windows SLA review with AWS DevOps Agent
+# Architecture: FSx for Windows SLA review with AWS Ops Agent
 
 The demo is derived from the capability, not from the environment: the
 `storage-fsx-windows-sla-optimizer` skill reviews FSx for Windows file systems across seven
@@ -105,7 +105,7 @@ the credentials scenario produced.
   control room, not a production pattern.
 - The Lab role is scoped to this file system (`fsx:UpdateFileSystem` on its ARN), this alarm
   (`PutMetricAlarm`/`DeleteAlarms` on its ARN), this secret, and read-only calls elsewhere. The
-  Agent Space roles carry the AWS managed policies for the DevOps Agent.
+  Agent Space roles carry the AWS managed policies for the AWS Ops Agent.
 - The webhook HMAC secret is returned once by `AssociateService`; the custom resource writes it
   to Secrets Manager and returns only the URL. The trigger Lambda reads it at run time.
 

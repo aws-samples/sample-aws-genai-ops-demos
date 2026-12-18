@@ -1,10 +1,10 @@
-# Architecture — Prowler + DevOps Agent + Bedrock Nova Lite
+# Architecture — Prowler + AWS Ops Agent + Bedrock Nova Lite
 
 ## Goals
 
 1. Run Prowler against the deployed AWS account on a schedule and on-demand from the UI.
 2. Persist findings in a queryable, dashboard-ready store.
-3. For the findings that matter (CRITICAL / HIGH / failing), produce an AI-generated remediation playbook with Amazon Bedrock Nova Lite 2, and feed it into AWS DevOps Agent so the investigation starts with concrete next steps.
+3. For the findings that matter (CRITICAL / HIGH / failing), produce an AI-generated remediation playbook with Amazon Bedrock Nova Lite 2, and feed it into AWS Ops Agent so the investigation starts with concrete next steps.
 4. Expose the whole thing as a modern single-page dashboard.
 
 ## High-level view
@@ -18,9 +18,9 @@
 The detailed diagram adds what the overview omits:
 
 - All 7 CDK stacks mapped to their resources (Scanner, Ingest + AI Remediation, Dispatch, Cost events, Dashboard), plus the outer AWS Cloud boundary and the nested VPC with its 2 public subnets.
-- Both directions of the DevOps Agent integration: the outbound HMAC-SHA256 webhook dispatch and the inbound SigV4 `aidevops` REST poll used by the Investigations tab.
+- Both directions of the AWS Ops Agent integration: the outbound HMAC-SHA256 webhook dispatch and the inbound SigV4 `aidevops` REST poll used by the Investigations tab.
 - The IAM roles that each Lambda and the Fargate task assume, with their key permissions inline.
-- The cost-events subsystem: every billable action (Bedrock Converse, DevOps Agent dispatch, Fargate scan) writes one row to a dedicated DynamoDB table surfaced on the Cost page.
+- The cost-events subsystem: every billable action (Bedrock Converse, AWS Ops Agent dispatch, Fargate scan) writes one row to a dedicated DynamoDB table surfaced on the Cost page.
 - Security Hub as an external destination that receives ASFF findings via Prowler's `-S` flag.
 
 The editable source is at [`architecture.drawio`](architecture.drawio). Both SVGs are draw.io exports with the source diagram embedded (`File > Export as > SVG… > Include a copy of my diagram`), so they are round-trip editable — open the `.svg` directly in draw.io to edit.
@@ -64,7 +64,7 @@ System prompt fixes the playbook to three sections: **Impact**, **Root cause**, 
 
 The user message includes the key OCSF fields (severity, check id, description, resource, service, region, compliance frameworks) plus the first 8 KB of raw OCSF. Truncation is intentional — the model needs context but the check title + description usually tell it everything.
 
-## DevOps Agent payload
+## AWS Ops Agent payload
 
 The HMAC-signed POST body schema matches what the EKS demo uses (eventType/incidentId/priority/title/description), but:
 

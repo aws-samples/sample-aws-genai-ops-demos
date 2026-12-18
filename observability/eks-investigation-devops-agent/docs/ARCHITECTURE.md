@@ -1,8 +1,8 @@
-# DevOps Agent EKS Demo Platform - Architecture
+# AWS Ops Agent EKS Demo Platform - Architecture
 
 ## System Overview
 
-The DevOps Agent EKS Demo Platform is a demo-quality, cloud-native payment processing system built on AWS EKS, demonstrating security, observability, and incident investigation patterns using the AWS DevOps Agent.
+The AWS Ops Agent EKS Demo Platform is a demo-quality, cloud-native payment processing system built on AWS EKS, demonstrating security, observability, and incident investigation patterns using the AWS Ops Agent.
 
 ## High-Level Architecture
 
@@ -63,9 +63,9 @@ The DevOps Agent EKS Demo Platform is a demo-quality, cloud-native payment proce
 - Service map generation
 - Performance analysis
 
-### DevOps Agent Integration
+### AWS Ops Agent Integration
 
-**CloudWatch → SNS → Lambda → DevOps Agent**
+**CloudWatch → SNS → Lambda → AWS Ops Agent**
 - Automated incident detection
 - Database error monitoring
 - HMAC-SHA256 signed webhooks
@@ -181,7 +181,7 @@ Container → Fluent Bit → CloudWatch Logs
 
 ### Alarms
 
-- **Database Connection Failures**: Triggers DevOps Agent
+- **Database Connection Failures**: Triggers AWS Ops Agent
 - **High Error Rate**: SNS notification
 - **Resource Exhaustion**: Auto-scaling triggers
 
@@ -211,7 +211,7 @@ Container → Fluent Bit → CloudWatch Logs
 | Container Orchestration | Amazon EKS | 1.36 (default; see `EKS_KUBERNETES_VERSION`) |
 | IaC | AWS CDK (TypeScript) | 2.x |
 | Observability | CloudWatch + Fluent Bit | - |
-| Incident Response | AWS DevOps Agent | - |
+| Incident Response | AWS Ops Agent | - |
 
 ## Deployment Architecture
 

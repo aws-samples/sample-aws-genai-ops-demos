@@ -2,7 +2,7 @@
 
 ## Overview
 
-This solution sends notifications to Microsoft Teams using **Adaptive Cards** — rich, interactive messages with color-coded priority, structured findings, and a clickable button to view the investigation in DevOps Agent.
+This solution sends notifications to Microsoft Teams using **Adaptive Cards** — rich, interactive messages with color-coded priority, structured findings, and a clickable button to view the investigation in AWS Ops Agent.
 
 ## Setup Options
 
@@ -113,9 +113,9 @@ The notifier sends an **Adaptive Card** to Microsoft Teams with the following st
 - **FactSet**: Priority, summary, and root cause in a structured table
 - **Findings section**: Affected resources with severity levels
 - **Recommendations section**: Numbered action items
-- **Action button**: Direct link to the DevOps Agent investigation
+- **Action button**: Direct link to the AWS Ops Agent investigation
 
-The card renders the fields parsed by the Investigation Callback. The priority is the highest explicit severity among the agent's `## Key Findings`. When no findings or recommendations could be parsed, the card shows `No specific resources identified` / `No recommendations`. When the agent's output did not match the expected format, the Summary fact contains a fail-safe text asking the reader to open the investigation in the DevOps Agent console.
+The card renders the fields parsed by the Investigation Callback. The priority is the highest explicit severity among the agent's `## Key Findings`. When no findings or recommendations could be parsed, the card shows `No specific resources identified` / `No recommendations`. When the agent's output did not match the expected format, the Summary fact contains a fail-safe text asking the reader to open the investigation in the AWS Ops Agent console.
 
 ### JSON Payload (what the Lambda sends)
 

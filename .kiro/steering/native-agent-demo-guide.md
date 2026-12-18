@@ -1,11 +1,11 @@
 ---
 inclusion: auto
 name: native-agent-demo-guide
-description: Use when building, scaffolding or reviewing a demo that showcases an AWS DevOps Agent capability — a skill, custom agent or MCP server from the Agent Tools repository. Covers choosing the motion (chat, investigation, evaluation), deriving failure scenarios, the demo bricks (Agent Space, Lab, trigger chain, environment), and the decisions the builder must be asked. Not for standalone solutions.
+description: Use when building, scaffolding or reviewing a demo that showcases an AWS Ops Agent capability — a skill, custom agent or MCP server from the Agent Tools repository. Covers choosing the motion (chat, investigation, evaluation), deriving failure scenarios, the demo bricks (Agent Space, Lab, trigger chain, environment), and the decisions the builder must be asked. Not for standalone solutions.
 ---
 # Native Agent Demo Guide
 
-How to build a demo whose subject is an **AWS DevOps Agent capability**: "troubleshoot /
+How to build a demo whose subject is an **AWS Ops Agent capability**: "troubleshoot /
 monitor / prevent challenge X using skill Y or MCP Z".
 
 **Precedence:** `contributor-guide.md` wins on repository layout, deploy scripts, region
@@ -15,9 +15,9 @@ handling and tracking. This guide adds only what is specific to demonstrating a 
 
 | Term | Means |
 |---|---|
-| **Agent Tools repository** | The public repository of capabilities for AWS DevOps Agent: <https://github.com/aws/tools-for-devops-agent>. |
+| **Agent Tools repository** | The public repository of capabilities for AWS Ops Agent: <https://github.com/aws/tools-for-devops-agent>. |
 | **This repository** | The GenAI Ops Demo Library, <https://github.com/aws-samples/sample-aws-genai-ops-demos> — where demos and standalone solutions live. |
-| **Capability** | One skill, custom agent or MCP server that extends AWS DevOps Agent. Always lives in the Agent Tools repository. |
+| **Capability** | One skill, custom agent or MCP server that extends AWS Ops Agent. Always lives in the Agent Tools repository. |
 | **Native-agent demo** | A demo whose subject *is* a capability: it stands up an environment, breaks or mis-configures something, and lets the agent work on it. |
 | **Motion** | How the agent gets invoked: a person asking in Chat, an alarm starting an investigation, or an evaluation run. Determined by the capability's declared agent type — see step 2. |
 | **Brick** | One reusable part of a demo (Agent Space, Lab, trigger chain, environment, …). Listed under *The bricks*. |
@@ -25,7 +25,7 @@ handling and tracking. This guide adds only what is specific to demonstrating a 
 | **Engine** | The Lab's injection runtime: one Lambda durable function execution per injection (inject, wait for a rollback, revert). Shared mechanism in `shared/devops-agent/lab/`, never re-derived. |
 | **Handler** | The demo-specific code behind one scenario: `inject()`, `revert()` and a probe of the live environment, in the demo's `lab/`. |
 | **Scenario** | One injectable-and-reversible condition — an active failure, or a pre-existing mis-configuration that breaks nothing yet. Defined in the demo's `lab/scenarios.yaml`. |
-| **Agent Space** | The AWS DevOps Agent construct a demo creates and associates with an account; capabilities are registered into it. |
+| **Agent Space** | The AWS Ops Agent construct a demo creates and associates with an account; capabilities are registered into it. |
 
 ## Hard rules
 

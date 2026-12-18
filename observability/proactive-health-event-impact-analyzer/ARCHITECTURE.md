@@ -2,7 +2,7 @@
 
 ## Overview
 
-This sample automates the assessment of AWS Health events by integrating EventBridge, Step Functions, and AWS DevOps Agent. When AWS Health publishes an event (scheduled maintenance, operational issue, or abuse notification), the system automatically triggers an AI-powered investigation that determines blast radius, identifies affected teams, and routes notifications through team-specific channels.
+This sample automates the assessment of AWS Health events by integrating EventBridge, Step Functions, and AWS Ops Agent. When AWS Health publishes an event (scheduled maintenance, operational issue, or abuse notification), the system automatically triggers an AI-powered investigation that determines blast radius, identifies affected teams, and routes notifications through team-specific channels.
 
 ## Architecture Diagram
 
@@ -104,7 +104,7 @@ Functions execution per group. See
 | Component | Service | Purpose |
 |-----------|---------|---------|
 | State Machine | Step Functions | Orchestrates investigation workflow |
-| Investigation Trigger | Lambda (Node.js 24) | Sends HMAC webhook to DevOps Agent |
+| Investigation Trigger | Lambda (Node.js 24) | Sends HMAC webhook to AWS Ops Agent |
 | Investigation Callback | Lambda (Node.js 24) | Receives results via EventBridge |
 | Task Token Table | DynamoDB | Stores Step Functions task tokens |
 
@@ -123,24 +123,24 @@ Functions execution per group. See
 
 1. **Ingestion (Health)**: AWS Health → EventBridge → Event Router Lambda → Step Functions
 1b. **Ingestion (Security Hub)**: AWS Security Hub → EventBridge (`aws.securityhub`) → Event Router Lambda → per-finding CRITICAL filter + per-resource aggregation + dedup + cap → one Step Functions execution per aggregated group
-2. **Investigation**: Step Functions → Investigation Trigger → DevOps Agent (webhook)
-3. **Callback**: DevOps Agent → EventBridge → Investigation Callback → Step Functions
+2. **Investigation**: Step Functions → Investigation Trigger → AWS Ops Agent (webhook)
+3. **Callback**: AWS Ops Agent → EventBridge → Investigation Callback → Step Functions
 4. **OpsItem**: Step Functions → OpsCenter Creator Lambda → Systems Manager OpsCenter
 5. **Notification**: Step Functions → Notifier Lambda → SNS/Slack/MS Teams (per team, with OpsItem link)
 
 ## Integration Pattern: Wait for Task Token
 
-The Step Functions workflow uses the **Wait for Task Token** pattern to integrate with DevOps Agent asynchronously:
+The Step Functions workflow uses the **Wait for Task Token** pattern to integrate with AWS Ops Agent asynchronously:
 
 1. Investigation Trigger Lambda receives a task token from Step Functions
 2. Stores the token in DynamoDB keyed by incident ID
-3. Sends the investigation request to DevOps Agent via webhook
+3. Sends the investigation request to AWS Ops Agent via webhook
 4. Step Functions pauses (up to 30 min heartbeat timeout)
-5. When DevOps Agent completes, it emits an EventBridge event
+5. When AWS Ops Agent completes, it emits an EventBridge event
 6. Investigation Callback Lambda retrieves the token from DynamoDB
 7. Calls `SendTaskSuccess` or `SendTaskFailure` to resume the workflow
 
-## AWS DevOps Agent Provisioning
+## AWS Ops Agent Provisioning
 
 The Agent Space, its IAM roles, the AWS account monitor association, the
 operator app, and the generic `eventChannel` webhook are provisioned by a
@@ -182,8 +182,8 @@ update.
   and never transmitted in plaintext through this repository's scripts)
 - Least-privilege IAM roles per Lambda function (scoped to specific resource ARNs)
 - Slack/MS Teams webhook secrets stored in SSM Parameter Store SecureString
-  (set by the setup wizard); the DevOps Agent webhook secret is Secrets
-  Manager instead (see "AWS DevOps Agent Provisioning" above). Neither is a
+  (set by the setup wizard); the AWS Ops Agent webhook secret is Secrets
+  Manager instead (see "AWS Ops Agent Provisioning" above). Neither is a
   CloudFormation parameter.
 - DynamoDB TTL on task tokens (1 hour expiry)
 - CloudWatch log retention: 90 days (production), 14 days (staging)

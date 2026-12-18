@@ -98,9 +98,9 @@ if ([string]::IsNullOrEmpty($currentRegion)) {
 }
 ```
 
-## AWS DevOps Agent Region
+## AWS Ops Agent Region
 
-DevOps Agent demos involve two regions, and they may differ:
+AWS Ops Agent demos involve two regions, and they may differ:
 
 | Variable | Controls |
 |---|---|
@@ -307,7 +307,7 @@ Validates common requirements before deployment:
 - `$global:AWS_ACCOUNT_ID` / `AWS_ACCOUNT_ID`: AWS account ID
 - `$global:AWS_ARN` / `AWS_ARN`: Caller identity ARN
 - `$global:DEVOPS_AGENT_REGION` / `DEVOPS_AGENT_REGION`: Agent Space region — equals the
-  deploy region unless overridden. See [AWS DevOps Agent Region](#aws-devops-agent-region).
+  deploy region unless overridden. See [AWS Ops Agent Region](#aws-ops-agent-region).
 - `$global:WA_AGENT_REGION` / `WA_AGENT_REGION`: Well-Architected Agent profile region —
   equals the deploy region unless overridden. Published only with
   `wellarchitected-agent`. See [AWS Well-Architected Agent Region](#aws-well-architected-agent-region).
@@ -384,7 +384,7 @@ Automates CDK bootstrap, dependency installation, and deployment:
 ### Agent Tools: Skills and MCP Servers
 
 For demos that use a capability from the public [Agent Tools repository](https://github.com/aws/tools-for-devops-agent)
-(skills, custom agents and MCP servers for AWS DevOps Agent). The capability stays in that
+(skills, custom agents and MCP servers for AWS Ops Agent). The capability stays in that
 repository; the demo fetches it at deploy time and never copies it — one artefact, one home.
 
 **PowerShell**:
@@ -404,9 +404,9 @@ repository; the demo fetches it at deploy time and never copies it — one artef
 `deploy-skill` fetches one skill at a ref and builds the upload zip per the Agent Tools
 upload rules. `deploy-mcp` fetches one MCP server at a ref, deploys it from its
 `mcp-server.yaml` manifest, reads the endpoint from the declared stack output and prints
-the DevOps Agent registration step; `-Destroy` / `--destroy` tears it down. Full usage,
+the AWS Ops Agent registration step; `-Destroy` / `--destroy` tears it down. Full usage,
 exports, the manifest schema, the Agent Space and trigger-chain constructs and the Lab
-mechanism for DevOps Agent demos: [shared/devops-agent/README.md](devops-agent/README.md).
+mechanism for AWS Ops Agent demos: [shared/devops-agent/README.md](devops-agent/README.md).
 
 ## Best Practices
 
