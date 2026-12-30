@@ -2,7 +2,9 @@
 
 import json
 from pathlib import Path
+from typing import Annotated
 from fastmcp import FastMCP
+from pydantic import Field
 from .scanner import ProjectScanner
 from .presentation_guidelines import PRESENTATION_SUMMARY
 
@@ -120,16 +122,23 @@ async def get_latest_scan() -> str:
 # PROMPTS - Guided workflows
 # ============================================================================
 
-@mcp.prompt()
-async def quick_cost_scan():
-    """Quick cost optimization scan focusing on high-impact findings."""
-    return {
-        "messages": [
-            {
-                "role": "user",
-                "content": """Run a quick cost optimization scan:
+ProjectPath = Annotated[
+    str,
+    Field(description="Project directory to scan. Defaults to the current directory."),
+]
 
-1. Use scan_project() on the current directory
+
+def _scan_target(path: str) -> str:
+    """Describe the directory a guided workflow should scan."""
+    return f"`{path}`" if path else "the current directory"
+
+
+@mcp.prompt()
+async def quick_cost_scan(path: ProjectPath = "") -> str:
+    """Quick cost optimization scan focusing on high-impact findings."""
+    return f"""Run a quick cost optimization scan:
+
+1. Use scan_project() on {_scan_target(path)}
 2. Focus on high-impact findings:
    - AgentCore lifecycle configurations (4x cost impact)
    - Repeated prompt context (90% savings potential)
@@ -138,21 +147,14 @@ async def quick_cost_scan():
 4. Provide estimated savings for each
 
 Keep it concise and actionable."""
-            }
-        ]
-    }
 
 
 @mcp.prompt()
-async def comprehensive_analysis():
+async def comprehensive_analysis(path: ProjectPath = "") -> str:
     """Comprehensive cost analysis with detailed recommendations."""
-    return {
-        "messages": [
-            {
-                "role": "user",
-                "content": """Perform comprehensive GenAI cost analysis:
+    return f"""Perform comprehensive GenAI cost analysis:
 
-1. Scan entire project with scan_project()
+1. Scan the entire project with scan_project() on {_scan_target(path)}
 2. Analyze all finding categories:
    - LLM model selection
    - Prompt engineering opportunities
@@ -167,21 +169,14 @@ async def comprehensive_analysis():
    - Implementation steps
 
 Be thorough and data-driven."""
-            }
-        ]
-    }
 
 
 @mcp.prompt()
-async def bedrock_only_analysis():
+async def bedrock_only_analysis(path: ProjectPath = "") -> str:
     """Analyze Bedrock usage only (models and prompts)."""
-    return {
-        "messages": [
-            {
-                "role": "user",
-                "content": """Analyze Bedrock usage patterns:
+    return f"""Analyze Bedrock usage patterns:
 
-1. Scan project for Bedrock patterns
+1. Scan for Bedrock patterns with scan_project() on {_scan_target(path)}
 2. Focus on:
    - Model selection (Claude, Nova, Titan, Llama)
    - Prompt optimization (caching, quality, routing)
@@ -190,21 +185,14 @@ async def bedrock_only_analysis():
 4. Provide specific optimization steps
 
 Ignore AgentCore and other services."""
-            }
-        ]
-    }
 
 
 @mcp.prompt()
-async def agentcore_only_analysis():
+async def agentcore_only_analysis(path: ProjectPath = "") -> str:
     """Analyze AgentCore Runtime configurations only."""
-    return {
-        "messages": [
-            {
-                "role": "user",
-                "content": """Analyze AgentCore Runtime configurations:
+    return f"""Analyze AgentCore Runtime configurations:
 
-1. Scan for AgentCore patterns
+1. Scan for AgentCore patterns with scan_project() on {_scan_target(path)}
 2. Focus on:
    - Lifecycle configurations (idle timeout, max lifetime)
    - Deployment patterns
@@ -215,27 +203,20 @@ async def agentcore_only_analysis():
 5. Provide optimization recommendations
 
 This is critical for cost control."""
-            }
-        ]
-    }
 
 
 @mcp.prompt()
-async def analyze_with_current_models():
+async def analyze_with_current_models(path: ProjectPath = "") -> str:
     """Analyze project with awareness of latest Bedrock models.
     
     This prompt guides the AI to use AWS MCP Server for dynamic model
     discovery, ensuring recommendations always use current model information.
     """
-    return {
-        "messages": [
-            {
-                "role": "user",
-                "content": """Analyze Bedrock usage with current model information:
+    return f"""Analyze Bedrock usage with current model information:
 
 CRITICAL: Never hardcode model IDs or versions. Always fetch current information.
 
-1. Scan project with scan_project()
+1. Scan the project with scan_project() on {_scan_target(path)}
 
 2. For each Bedrock model found:
    a. Access bedrock://models/catalog for tier-based guidance
@@ -271,9 +252,6 @@ Alternatives: Consider Claude 4.5 Haiku (latest fast tier) - check current prici
 Next steps: Test with sample data to validate accuracy"
 
 Remember: Model versions change frequently. Always fetch current information."""
-            }
-        ]
-    }
 
 
 def main():

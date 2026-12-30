@@ -64,11 +64,17 @@ Pre-built workflows for common analysis tasks:
 | `agentcore_only_analysis` | AgentCore Runtime only | Lifecycle configuration |
 | `analyze_with_current_models` | Latest Bedrock models | Dynamic model discovery |
 
-**Example:**
+Each prompt takes an optional `path`, the project directory to scan. Without it, the prompt asks for a scan of the current directory.
+
+Prompts are run by the user from the MCP client. Naming one in a chat message doesn't run it, because the model can't call a prompt.
+
+**Example (Kiro CLI):**
 ```
-"Use quick_cost_scan to check my project"
-"Run comprehensive_analysis and generate a report"
+/quick_cost_scan
+/comprehensive_analysis "/path/to/my-project"
 ```
+
+In Kiro IDE, type `#` in the chat and select the prompt.
 
 **Benefits:**
 - Consistent analysis approach
@@ -79,13 +85,13 @@ Pre-built workflows for common analysis tasks:
 
 ### Quick Check
 ```
-User: "Use quick_cost_scan"
+User: /quick_cost_scan
 AI: Runs scan_project() → Identifies top 3 findings → Provides savings estimates
 ```
 
 ### Comprehensive Review
 ```
-User: "Use comprehensive_analysis"
+User: /comprehensive_analysis "/path/to/my-project"
 AI: Scans project → Accesses optimization://patterns → Calls AWS MCP Server → Generates detailed report
 ```
 
@@ -93,13 +99,13 @@ AI: Scans project → Accesses optimization://patterns → Calls AWS MCP Server 
 ```
 User: "Show me the latest scan results"
 AI: Accesses scan://latest → Shows previous findings
-User: "Focus on AgentCore"
-AI: Uses agentcore_only_analysis prompt
+User: /agentcore_only_analysis
+AI: Runs scan_project() → Focuses on AgentCore Runtime configurations
 ```
 
 ### Tool Recommendations
 ```
-User: "Use analyze_with_current_models"
+User: /analyze_with_current_models
 AI: Scans project → Fetches latest Bedrock models → Provides current recommendations
 ```
 
@@ -108,7 +114,7 @@ AI: Scans project → Fetches latest Bedrock models → Provides current recomme
 The combination of Tools + Resources + Prompts enables powerful workflows:
 
 ```
-1. Use quick_cost_scan prompt (our server)
+1. Run the quick_cost_scan prompt from your client (our server)
 2. Access AWS MCP Server for cost data and documentation
 3. Generate comprehensive recommendations
 ```
