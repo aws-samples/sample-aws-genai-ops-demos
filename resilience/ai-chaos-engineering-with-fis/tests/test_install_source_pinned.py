@@ -62,3 +62,14 @@ def test_pyproject_is_marked_do_not_upload():
     tomllib = pytest.importorskip("tomllib")
     data = tomllib.loads((DEMO_ROOT / "pyproject.toml").read_text(encoding="utf-8"))
     assert "Private :: Do not Upload" in data["project"]["classifiers"]
+
+
+def test_pyproject_urls_point_to_this_repository():
+    tomllib = pytest.importorskip("tomllib")
+    data = tomllib.loads((DEMO_ROOT / "pyproject.toml").read_text(encoding="utf-8"))
+    repo = "https://github.com/aws-samples/sample-aws-genai-ops-demos"
+    assert data["project"]["urls"] == {
+        "Homepage": f"{repo}/tree/main/resilience/ai-chaos-engineering-with-fis",
+        "Repository": repo,
+        "Issues": f"{repo}/issues",
+    }

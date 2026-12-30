@@ -44,9 +44,9 @@ dev = [
 aws-chaos-engineering = "aws_chaos_engineering.__main__:main"
 
 [project.urls]
-Homepage = "https://github.com/aws-samples/genai-ops-demo-library"
-Repository = "https://github.com/aws-samples/genai-ops-demo-library"
-Issues = "https://github.com/aws-samples/genai-ops-demo-library/issues"
+Homepage = "https://github.com/aws-samples/sample-aws-genai-ops-demos/tree/main/resilience/ai-chaos-engineering-with-fis"
+Repository = "https://github.com/aws-samples/sample-aws-genai-ops-demos"
+Issues = "https://github.com/aws-samples/sample-aws-genai-ops-demos/issues"
 
 [tool.setuptools.packages.find]
 where = ["src"]
