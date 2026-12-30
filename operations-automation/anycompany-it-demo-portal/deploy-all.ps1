@@ -101,6 +101,21 @@ window.APP_CONFIG = {
 # Populate mock data
 if ($PopulateData) {
     Write-Host "Populating mock data..." -ForegroundColor Yellow
+    # Install boto3 only if it is missing, and fail loudly. --break-system-packages changes the
+    # user's system Python, so it is opt-in only via DEPLOY_CDK_ALLOW_BREAK_SYSTEM_PACKAGES=1.
+    python -c "import importlib.util, sys; sys.exit(importlib.util.find_spec('boto3') is None)"
+    if ($LASTEXITCODE -ne 0) {
+        python -m pip install boto3 -q
+        if ($LASTEXITCODE -ne 0 -and $env:DEPLOY_CDK_ALLOW_BREAK_SYSTEM_PACKAGES -eq "1") {
+            Write-Host "Normal pip install failed; DEPLOY_CDK_ALLOW_BREAK_SYSTEM_PACKAGES=1 set, retrying with --break-system-packages (mutates system Python)..." -ForegroundColor Yellow
+            python -m pip install boto3 -q --break-system-packages
+        }
+        if ($LASTEXITCODE -ne 0) {
+            Write-Host "ERROR: Failed to install boto3. Activate a virtual environment and re-run, or on a" -ForegroundColor Red
+            Write-Host "throwaway/ephemeral host re-run with `$env:DEPLOY_CDK_ALLOW_BREAK_SYSTEM_PACKAGES = '1'" -ForegroundColor Red
+            exit 1
+        }
+    }
     python scripts/seed-data.py $Region
 }
 
