@@ -264,11 +264,15 @@ Analyze the file src/agent.py for cost issues
 ```
 
 **Guided Workflows:**
+
+These are MCP prompts. You run them from your MCP client, the model can't start one from a chat message. In Kiro CLI, type `/` and the prompt name, with an optional project path (without one, the prompt asks for a scan of the current directory):
 ```
-Use quick_cost_scan to check my project
-Run comprehensive_analysis and generate a report
-Use bedrock_only_analysis to optimize my models
+/quick_cost_scan
+/comprehensive_analysis "/path/to/my-project"
+/bedrock_only_analysis "/path/to/my-project"
 ```
+
+In Kiro IDE, type `#` in the chat and select the prompt. Other clients have their own way to run MCP prompts.
 
 **Access Reference Data:**
 ```

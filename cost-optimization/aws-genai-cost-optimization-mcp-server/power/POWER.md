@@ -219,8 +219,9 @@ scan_project("/path", max_files=500)
 ```
 
 **Too many findings:**
+Run the `quick_cost_scan` prompt from your client for high-impact findings only. In Kiro IDE, type `#` in the chat and select it. In Kiro CLI:
 ```
-Use quick_cost_scan for high-impact only
+/quick_cost_scan "/path/to/project"
 ```
 
 **Missing findings:**
