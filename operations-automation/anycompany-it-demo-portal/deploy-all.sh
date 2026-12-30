@@ -84,9 +84,19 @@ fi
 # Populate mock data
 if [ "$POPULATE_DATA" = true ]; then
     echo "Populating mock data..."
-    set +e
-    pip3 install boto3 -q 2>/dev/null || pip3 install boto3 -q --break-system-packages 2>/dev/null
-    set -e
+    # Install boto3 only if it is missing, and fail loudly. --break-system-packages changes the
+    # user's system Python, so it is opt-in only via DEPLOY_CDK_ALLOW_BREAK_SYSTEM_PACKAGES=1.
+    if ! python3 -c "import importlib.util, sys; sys.exit(importlib.util.find_spec('boto3') is None)" &&
+        ! python3 -m pip install boto3 -q; then
+        if [ "${DEPLOY_CDK_ALLOW_BREAK_SYSTEM_PACKAGES:-}" = "1" ]; then
+            echo "Normal pip install failed; DEPLOY_CDK_ALLOW_BREAK_SYSTEM_PACKAGES=1 set, retrying with --break-system-packages (mutates system Python)..."
+            python3 -m pip install boto3 -q --break-system-packages || { echo "ERROR: Failed to install boto3"; exit 1; }
+        else
+            echo "ERROR: Failed to install boto3. Activate a virtual environment and re-run, or on a"
+            echo "throwaway/ephemeral host re-run with DEPLOY_CDK_ALLOW_BREAK_SYSTEM_PACKAGES=1"
+            exit 1
+        fi
+    fi
     python3 scripts/seed-data.py "$REGION"
 fi
 
