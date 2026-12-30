@@ -22,6 +22,7 @@ import boto3
 from aws_utils import get_region  # staged copy of shared/utils/aws_utils.py
 from common import convert_floats, extract_region, extract_function_name, error_code
 from model_id import model_id as _model_id  # computed once at init from staged aws_utils
+import security
 
 logger = logging.getLogger(__name__)
 
@@ -57,6 +58,8 @@ def _is_manifest(rel_path: str) -> bool:
     base = os.path.basename(rel_path.replace("\\", "/"))
     if base in LOCK_FILES:
         return False
+    if security.is_requirements_file(rel_path):  # requirements-dev.txt, requirements_test.txt...
+        return True
     return base in MANIFEST_NAMES or os.path.splitext(base)[1].lower() in MANIFEST_EXTENSIONS
 
 
@@ -173,8 +176,14 @@ def read_source_code(extract_path: str, source_files: List[str]) -> Dict[str, An
 # phase works from the Git repository, so it was removed.)
 
 def assess_with_ai(session: boto3.session.Session, function_arn: str,
-                   runtime: str, code_info: dict) -> Dict[str, Any]:
-    """Send source code to Nova for a migration assessment (constrained decoding).
+                   runtime: str, code_info: dict,
+                   vulnerabilities: Optional[List[dict]] = None) -> Dict[str, Any]:
+    """Send source code to Nova for a migration and security assessment (constrained decoding).
+
+    `vulnerabilities` are the OSV.dev facts for the pinned dependencies
+    (security.lookup): they go into the prompt as verified context, so Nova
+    reasons about CVEs it may not know. Nova's own security output is limited to
+    insecure code patterns (security_findings); the CVE list is never asked of it.
 
     Bedrock runs in the Lambda's OWN region, NOT the function's region. The model
     id (_model_id) is a CRIS inference profile resolved for the deploy region
@@ -202,20 +211,23 @@ def assess_with_ai(session: boto3.session.Session, function_arn: str,
                                              "description": "Breaking changes migrating to the next supported major runtime of this language"},
                         "dependency_issues": {"type": "array", "items": {"type": "string"},
                                               "description": "Dependency compatibility concerns"},
+                        "security_findings": {"type": "array", "items": {"type": "string"},
+                                              "description": "Insecure code patterns seen in the source (file, function, why). Do not repeat the known vulnerabilities given in the prompt. Empty array if none."},
                         "summary": {"type": "string",
                                     "description": "What the function does and what the upgrade will touch. Two sentences maximum."},
                         "migration_risks": {"type": "string",
                                             "description": "Only things that could break during or after the upgrade, or the literal 'none'."},
                     },
                     "required": ["complexity", "deprecated_apis",
-                                 "breaking_changes", "dependency_issues", "summary", "migration_risks"],
+                                 "breaking_changes", "dependency_issues", "security_findings",
+                                 "summary", "migration_risks"],
                 }},
             }
         }]
     }
 
     system_prompt = """You are an expert AWS Lambda Runtime Migration Analyst.
-Your job is to analyze Lambda function source code and assess migration complexity.
+Your job is to analyze Lambda function source code, assess migration complexity and point out security issues.
 You MUST use the submit_assessment tool to return your analysis. DO NOT respond with plain text.
 You have deep knowledge of all AWS Lambda supported runtimes and their deprecation history."""
 
@@ -236,13 +248,15 @@ Your findings are handed to an automated upgrade agent (AWS Transform) as adviso
 ## Context Information:
 {chr(10).join(context_lines)}
 
-## Source Code:
+{security.prompt_block(vulnerabilities or [])}## Source Code:
 {code_info['code_content']}
 
 ## Model Instructions:
 - Identify ALL deprecated APIs, imports, modules, or patterns in the code that will break or are removed in the next supported major runtime of this language
 - Identify ALL breaking changes between the current runtime and the next supported major runtime of this language that affect this code
 - Flag dependency compatibility issues (pinned versions, known incompatible packages)
+- If a Known vulnerabilities section is given, every entry in it is verified: add each affected package to dependency_issues with the version that fixes it
+- In security_findings, list only insecure code patterns you can see in the source (for example unsafe archive extraction, command or shell injection, path traversal, hardcoded secrets, unvalidated URLs), naming the file and function; never invent CVE ids
 - Classify complexity as LOW (no breaking changes, simple bump), MEDIUM (some deprecated APIs to update), or HIGH (major refactoring needed)
 - Provide a clear summary explaining your reasoning
 - If the code is clean with no issues, say so explicitly — do not invent problems
@@ -251,7 +265,7 @@ Your findings are handed to an automated upgrade agent (AWS Transform) as adviso
 - You MUST use the submit_assessment tool
 - DO NOT respond with plain text
 - Be specific — reference actual code patterns or module names you found
-- If no issues found, return empty arrays for deprecated_apis, breaking_changes, dependency_issues"""
+- If no issues found, return empty arrays for deprecated_apis, breaking_changes, dependency_issues, security_findings"""
 
     response = bedrock.converse(
         modelId=_model_id(),
@@ -282,6 +296,27 @@ def _table():
     return boto3.resource("dynamodb", region_name=get_region()).Table(TABLE_NAME)
 
 
+def _priority_with_security(table, key: str, vulnerabilities: List[dict]) -> Dict[str, Any]:
+    """Security bonus fields, plus the re-computed priority score when Discover
+    already scored the row: score = clamp(base + Nova adjustment + bonus).
+
+    Discover runs before Assess, so the bonus lands here. Discover keeps the
+    stored bonus on later scans (discover_scope), so a rerun never adds it twice.
+    """
+    from discover import _priority_label  # lazy: discover pulls in more at import
+    row = table.get_item(
+        Key={"item_key": key},
+        ProjectionExpression="priority_base, priority_adjustment, invocation_count_14d, avg_daily_invokes",
+    ).get("Item") or {}
+    bonus, reason = security.security_bonus(vulnerabilities, security.is_inactive(row))
+    out: Dict[str, Any] = {"priority_security_bonus": bonus, "priority_security_reason": reason}
+    if row.get("priority_base") is not None:
+        without = max(0, min(100, int(row["priority_base"]) + int(row.get("priority_adjustment", 0) or 0)))
+        score = security.final_score(without, bonus)
+        out.update({"priority_score": score, "priority_label": _priority_label(score)})
+    return out
+
+
 def assess_one(session: boto3.session.Session, target: dict, when: str) -> dict:
     """Assess ONE function. target = {item_key, function_arn, account_id, region, runtime}.
 
@@ -304,7 +339,9 @@ def assess_one(session: boto3.session.Session, target: dict, when: str) -> dict:
                 "reason": download["reason"]}
 
     code_info = read_source_code(download["extract_path"], download["source_files"])
-    assessment = assess_with_ai(session, function_arn, runtime, code_info)
+    pins = security.pinned_dependencies(download["extract_path"], download["source_files"])
+    vulnerabilities, vuln_scan = security.lookup(pins)
+    assessment = assess_with_ai(session, function_arn, runtime, code_info, vulnerabilities)
 
     updates = convert_floats({
         "migration_status": "ASSESSED",
@@ -314,12 +351,17 @@ def assess_one(session: boto3.session.Session, target: dict, when: str) -> dict:
         "deprecated_apis": assessment.get("deprecated_apis", []),
         "breaking_changes": assessment.get("breaking_changes", []),
         "dependency_issues": assessment.get("dependency_issues", []),
+        "security_findings": assessment.get("security_findings", []),
+        "vulnerabilities": vulnerabilities,
+        "vulnerability_scan": vuln_scan,
+        "pinned_dependencies": len(pins),
         "lines_of_code": code_info["lines_of_code"],
         "num_source_files": code_info["num_source_files"],
         "num_manifests": code_info.get("num_manifests", 0),
         "source_truncated": bool(code_info.get("source_truncated", False)),
         "assessed_at": when,
     })
+    updates.update(_priority_with_security(table, key, vulnerabilities))
 
     # Field-scoped SET of the attributes the assessment owns (mirrors
     # migrate._set_fields); anything else on the fn# row is left untouched.

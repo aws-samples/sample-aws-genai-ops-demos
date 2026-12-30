@@ -246,6 +246,20 @@ def render_additional_plan_context(fn_item: dict, family: str, target: str) -> s
             return None
         return f"- {label}: {', '.join(rendered)}"
 
+    def _vuln_line(vulns):
+        # OSV.dev facts stored by assess.py (security.py): name the fixed
+        # version so the upgrade can bump the pin.
+        if not isinstance(vulns, (list, tuple)):
+            return None
+        parts = []
+        for v in vulns:
+            if not isinstance(v, dict) or not v.get("package"):
+                continue
+            fixed = f", fixed in {', '.join(map(str, v['fixed_in']))}" if v.get("fixed_in") else ""
+            parts.append(f"{v['package']}=={v.get('version', '')} {v.get('id', '')} "
+                         f"({str(v.get('severity', 'UNKNOWN')).lower()}{fixed})")
+        return f"- Known vulnerabilities: {'; '.join(parts)}" if parts else None
+
     def _scalar_line(label, value):
         if value is None:
             return None
@@ -260,6 +274,8 @@ def render_additional_plan_context(fn_item: dict, family: str, target: str) -> s
         _array_line("Deprecated APIs", "deprecated_apis"),
         _array_line("Breaking changes", "breaking_changes"),
         _array_line("Dependency issues", "dependency_issues"),
+        _vuln_line(fn_item.get("vulnerabilities")),
+        _array_line("Security findings", "security_findings"),
         # migration_risks is a STRING in assess.py: render as scalar, never joined.
         _scalar_line("Migration risks", fn_item.get("migration_risks")),
     ) if ln]

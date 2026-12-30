@@ -115,17 +115,19 @@ A single **Discover** runs as one Lambda durable execution with five checkpointe
 1. **Determine the accounts to scan** — resolve the scope into concrete accounts. Any explicit accounts in the scan scope win; otherwise AWS Organizations is queried for the active member accounts. The hub account is always included and scanned with its own credentials; member accounts are reached through the read-only spoke role. A standalone account (or one that cannot read Organizations) degrades cleanly to the hub alone.
 2. **Check each account's AWS Support tier** — one unit per account. Trusted Advisor requires a Business or Enterprise Support plan, so each account's tier is inferred first (as the ceiling of the severities it can open). Accounts on Basic/Developer/unknown tiers are **not dropped**: they skip discovery and are reported as "not checked" (surfaced as a counter on the My Functions hero, never a list).
 3. **Discover deprecated-runtime functions via Trusted Advisor** — for each TA-eligible account × region, query check `L4dfs2Q4C5` for deprecated-runtime Lambda functions, enrich each with Lambda API configuration and CloudWatch metrics, compute a rule-based priority score and let Nova (constrained decoding / tool use) adjust it by at most ±15.
-4. **Assess migration complexity and risks** — one unit per function. Download the deployment package (source plus manifests), send it to Nova for an AI-powered assessment, and store the result in the inventory.
+4. **Assess migration complexity and risks** — one unit per function. Download the deployment package (source plus manifests), look up the exact pinned dependency versions on [OSV.dev](https://osv.dev) for known vulnerabilities, send the code and those facts to Nova for an AI-powered assessment, add the security bonus to the priority score, and store the result in the inventory.
 5. **Summarize findings and update the inventory** — assemble the bounded run summary (counts, per-account tiers, the accounts-not-checked list) and finalize the inventory.
 
 Each account and each function is processed as its own checkpointed unit, so a failure on one account or function fails only that unit — the run reports it and continues. One unreachable account never fails the whole run.
 
 **Discover details**
-- **Priority scores**: 0–100 with reasoning — CRITICAL (80+), HIGH (60–79), MEDIUM (40–59), LOW (20–39), INACTIVE (0–19) — a rule-based base score adjusted by Nova by at most ±15 from tags and names
+- **Priority scores**: 0–100 with reasoning — CRITICAL (80+), HIGH (60–79), MEDIUM (40–59), LOW (20–39), INACTIVE (0–19) — a rule-based base score adjusted by Nova by at most ±15 from tags and names, plus the security bonus set by Assess (below)
 - **Container image functions**: skipped (cannot migrate via code)
 
 **Assess details**
-- **AI assessment**: classifies complexity (LOW/MEDIUM/HIGH), identifies deprecated APIs, breaking changes, and dependency issues
+- **AI assessment**: classifies complexity (LOW/MEDIUM/HIGH), identifies deprecated APIs, breaking changes, dependency issues, and insecure code patterns
+- **Known vulnerabilities**: every exact pin in `requirements*.txt` (dev and test files included), `package.json` and `.csproj` is looked up on [OSV.dev](https://osv.dev). The CVE list is a lookup, not a model answer: a CVE published after the model's training data is still found, and no id is invented. Only package names and versions leave the account. Severity is the advisory's own rating (GitHub), else computed from its CVSS v3 vector. Set `VULN_LOOKUP=off` on the pipeline Lambda to turn the lookup off where there is no internet egress
+- **Security bonus**: the highest severity found adds CRITICAL +15, HIGH +10, MODERATE +5, LOW 0 to the priority score; half when the package is only in a dev/test manifest; none for an inactive function (a cleanup candidate). Bonuses do not add up. The bonus is set by code, so it is deterministic, and it is stored apart from the base and the Nova adjustment so a rescan never adds it twice
 - **Target runtime**: fixed per language family by the managed transformation (nodejs24.x, dotnet10, python3.13); the assessment does not suggest one
 
 ## Multi-account scanning
@@ -250,6 +252,7 @@ ai-lambda-runtime-migration/
 │   ├── build_complete.py               # CodeBuild completion handler (writes Branch ready / No changes / Failed)
 │   ├── discover.py                     # Discovery + enrichment + prioritization + per-scan rollup
 │   ├── assess.py                       # Code download + AI assessment
+│   ├── security.py                     # OSV.dev lookup of pinned dependencies + priority security bonus
 │   ├── inventory.py                    # Table reads shared by api and migrate (scan, settings, tag resolver)
 │   ├── common.py                       # Pure helpers shared by more than one module
 │   ├── org_accounts.py                 # AWS Organizations account enumeration
@@ -372,7 +375,7 @@ The artifacts bucket (including the uploaded buildspec) empties itself on destro
 
 The scan delivers the scoped inventory: a durable Discover run that discovers and assesses deprecated-runtime functions with Nova, so a team can see what is deprecated, how risky it is, and what to migrate first. **Migrate** is a direct action on the selected rows: each function ends as *Branch ready* (an upgrade branch pushed to its repository), *No changes*, *Rejected* or *Failed*. `main` is never written and no pull request is opened by the demo.
 
-The migration engine is [AWS Transform](https://aws.amazon.com/transform/), which provides managed, validated code transformation. AWS Transform's `additionalPlanContext` parameter is written as directives: upgrade this one function (named with its handler and runtime) to the target and leave the rest of the repository untouched, then the non-empty findings from Discover + Assess (deprecated APIs, breaking changes, dependency issues, migration risks) as advisory. The target runtime is fixed per language family by the managed transformation. The runtime family picks one of three AWS Transform [managed transformations](https://docs.aws.amazon.com/transform/latest/userguide/transform-aws-customs.html) (the map lives in `backend/transform_runtimes.py`; any other runtime is rejected with `RUNTIME_UNSUPPORTED`):
+The migration engine is [AWS Transform](https://aws.amazon.com/transform/), which provides managed, validated code transformation. AWS Transform's `additionalPlanContext` parameter is written as directives: upgrade this one function (named with its handler and runtime) to the target and leave the rest of the repository untouched, then the non-empty findings from Discover + Assess (deprecated APIs, breaking changes, dependency issues, known vulnerabilities, security findings, migration risks) as advisory. The target runtime is fixed per language family by the managed transformation. The runtime family picks one of three AWS Transform [managed transformations](https://docs.aws.amazon.com/transform/latest/userguide/transform-aws-customs.html) (the map lives in `backend/transform_runtimes.py`; any other runtime is rejected with `RUNTIME_UNSUPPORTED`):
 
 - `AWS/lambda-nodejs-runtime-upgrade` — Lambda-specific Node.js runtime upgrade (default target nodejs24.x)
 - `AWS/dotnet-lambda-upgrade` — Lambda-specific .NET upgrade (.NET Core 3.1 / 6 / 8 → .NET 10; default target dotnet10)

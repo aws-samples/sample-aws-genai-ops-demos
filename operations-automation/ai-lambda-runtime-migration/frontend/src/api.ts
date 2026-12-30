@@ -37,6 +37,22 @@ export type MigrationRunStatus = 'NOT_STARTED' | 'QUEUED' | 'IN_PROGRESS' | 'REJ
 
 // One row of the scoped inventory. FLAT (unlike the lifecycle tracker's nested
 // affected_resource_details): one Lambda function = one row, keyed on item_key.
+// One known vulnerability of a pinned dependency (OSV.dev, backend/security.py).
+export interface Vulnerability {
+  id: string;                 // CVE id when one exists, else the advisory id
+  aliases?: string[];
+  ecosystem: string;          // PyPI / npm / NuGet
+  package: string;
+  version: string;
+  file: string;               // manifest it is pinned in
+  dev: boolean;               // only in a dev/test manifest
+  severity: 'CRITICAL' | 'HIGH' | 'MODERATE' | 'LOW' | 'UNKNOWN';
+  cvss_score?: number | null;
+  summary?: string;
+  fixed_in?: string[];
+  url: string;                // osv.dev advisory page
+}
+
 export interface MigrationFunction {
   item_key: string;            // fn#<account>#<region>#<arn>
   function_arn: string;
@@ -71,6 +87,14 @@ export interface MigrationFunction {
   deprecated_apis?: string[];
   breaking_changes?: string[];
   dependency_issues?: string[];
+  // Security (Assess phase): OSV.dev facts for the pinned dependencies (not AI)
+  // and Nova's insecure-code-pattern notes (AI). See backend/security.py.
+  vulnerabilities?: Vulnerability[];
+  vulnerability_scan?: 'ok' | 'partial' | 'failed' | 'no_pins' | 'disabled';
+  pinned_dependencies?: number;
+  security_findings?: string[];
+  priority_security_bonus?: number;  // 0..15, set by code from the highest severity
+  priority_security_reason?: string;
   lines_of_code?: number;
   num_source_files?: number;
   num_manifests?: number;
