@@ -32,6 +32,7 @@ from botocore.exceptions import ClientError
 from aws_utils import get_region  # staged copy of shared/utils/aws_utils.py
 from common import convert_floats, extract_region, extract_function_name, error_code as _error_code
 from model_id import model_id as _model_id  # computed once at init from staged aws_utils
+import security
 
 logger = logging.getLogger(__name__)
 
@@ -814,7 +815,10 @@ def discover_scope(session: boto3.session.Session, cell: dict, run_id: str, when
             )
             all_active.append({**fn, "item_key": key, "account_id": account_id,
                                "account_name": account_name, "region": fn_region,
-                               "migration_status": "DISCOVERED"})
+                               "migration_status": "DISCOVERED",
+                               # Set by the previous Assess (security.py); kept so
+                               # this re-score does not drop it until Assess runs again.
+                               "priority_security_bonus": int(existing_row.get("priority_security_bonus", 0) or 0)})
 
     # Resolved: in our inventory but no longer flagged by TA this run (key carries
     # region). Trusted Advisor never reports a Green "OK" row — a fixed function
@@ -843,20 +847,23 @@ def discover_scope(session: boto3.session.Session, cell: dict, run_id: str, when
 
     # Prioritization of this run's active functions (keyed by item_key so the
     # score lands on the right region's row): rule-based base + bounded Nova
-    # adjustment, written field-scoped so the row's other history is untouched.
+    # adjustment, plus the security bonus the last Assess stored (security.py),
+    # written field-scoped so the row's other history is untouched.
     if all_active:
         priorities = prioritize_with_bedrock(session, region, all_active)
         arn_to_key = {f["function_arn"]: f["item_key"] for f in all_active}
+        bonus_by_arn = {f["function_arn"]: int(f.get("priority_security_bonus", 0) or 0) for f in all_active}
         for arn, p in priorities.items():
             key = arn_to_key.get(arn)
             if not key:
                 continue
+            score = security.final_score(p["score"], bonus_by_arn.get(arn, 0))
             table.update_item(
                 Key={"item_key": key},
                 UpdateExpression="SET priority_score = :s, priority_label = :l, priority_reasoning = :r, "
                                  "priority_base = :b, priority_adjustment = :a",
                 ExpressionAttributeValues={
-                    ":s": p["score"], ":l": _priority_label(p["score"]), ":r": p["reasoning"],
+                    ":s": score, ":l": _priority_label(score), ":r": p["reasoning"],
                     ":b": p["base"], ":a": p["adjustment"]},
             )
 
