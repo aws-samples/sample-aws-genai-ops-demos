@@ -329,7 +329,11 @@ export default function ScoringRulesTab() {
             <PriorityRulesForm p={rules.priority} set={setP} />
             <ComplexityRulesForm c={rules.complexity} set={setC} />
           </SpaceBetween>
-          <Preview rules={rules} functions={functions} loading={loadingFns} edited={dirty} />
+          {/* Sticky: the preview stays in view while the rules on the left scroll.
+              Its own scroll keeps a long preview inside the window. */}
+          <div style={{ position: 'sticky', top: 16, maxHeight: 'calc(100vh - 32px)', overflowY: 'auto' }}>
+            <Preview rules={rules} functions={functions} loading={loadingFns} edited={dirty} />
+          </div>
         </Grid>
       </SpaceBetween>
     </Form>
