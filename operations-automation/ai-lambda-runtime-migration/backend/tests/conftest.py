@@ -26,3 +26,14 @@ if not os.path.exists(_staged) and os.path.exists(REPO_SHARED):
 
 # Deterministic region for model-id computation in tests.
 os.environ.setdefault("AWS_DEFAULT_REGION", "us-east-1")
+
+
+import pytest  # noqa: E402
+
+
+@pytest.fixture(autouse=True)
+def _default_scoring_rules(monkeypatch):
+    """Tests never read the inventory table for the scoring rules: every scorer
+    gets scoring_rules.DEFAULTS unless a test passes its own rules."""
+    import scoring_rules
+    monkeypatch.setattr(scoring_rules, "load", scoring_rules.defaults)

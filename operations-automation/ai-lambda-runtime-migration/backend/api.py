@@ -31,6 +31,7 @@ from inventory import table as _table  # the one DynamoDB Table accessor (reads 
 from pipeline import normalize_spec, SpecValidationError
 import discover
 import inventory
+import scoring_rules
 import org_accounts
 
 logger = logging.getLogger(__name__)
@@ -961,11 +962,36 @@ def put_settings(body: dict) -> dict:
     return {"settings": allowed, "saved": True}
 
 
+# ---------------------------------------------------------------------------
+# Scoring rules (Settings > Scoring rules)
+# ---------------------------------------------------------------------------
+
+def get_scoring_rules(_body: dict) -> dict:
+    """The rules scoring uses now (saved, else defaults), the defaults, and the
+    limit, so the UI can show 'Reset to defaults' and the guardrail."""
+    return {"rules": scoring_rules.load(), "defaults": scoring_rules.defaults(),
+            "limit": scoring_rules.LIMIT}
+
+
+def put_scoring_rules(body: dict) -> dict:
+    """Validate and save the scoring rules. Refused (saved: False, errors) when
+    a value is out of range, levels are out of order, or either rule set's
+    highest possible score passes 100. Only the known keys are stored."""
+    rules, errors = scoring_rules.normalize(body.get("rules"))
+    if errors:
+        return {"saved": False, "errors": errors}
+    _table().put_item(Item={"item_key": scoring_rules.SCORING_KEY, "rules": rules,
+                            "updated_at": datetime.now(timezone.utc).isoformat()})
+    return {"saved": True, "rules": rules}
+
+
 _ACTIONS = {
     "list_functions": list_functions,
     "get_stats": get_stats,
     "get_settings": get_settings,
     "put_settings": put_settings,
+    "get_scoring_rules": get_scoring_rules,
+    "put_scoring_rules": put_scoring_rules,
 }
 
 

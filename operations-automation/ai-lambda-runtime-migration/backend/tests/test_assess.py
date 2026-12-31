@@ -139,7 +139,11 @@ def test_clean_small_package_not_truncated_no_footer(tmp_path):
 
 def test_assess_one_sets_new_fields_with_a_plain_set(monkeypatch):
     table = MagicMock()
+    table.get_item.return_value = {"Item": {"priority_base": 50, "priority_adjustment": 5,
+                                            "invocation_count_14d": 100, "avg_daily_invokes": 7}}
     monkeypatch.setattr(assess, "_table", lambda: table)
+    monkeypatch.setattr(assess.security, "pinned_dependencies", lambda path, files: [])
+    monkeypatch.setattr(assess.security, "lookup", lambda pins: ([], "no_pins"))
     monkeypatch.setattr(assess, "download_function_code",
                         lambda session, arn, region: {"skipped": False, "function_name": "fn",
                                                      "extract_path": "/tmp/x", "source_files": ["h.py"]})
@@ -148,7 +152,7 @@ def test_assess_one_sets_new_fields_with_a_plain_set(monkeypatch):
                                              "code_content": "print(1)", "num_manifests": 1,
                                              "source_truncated": True})
     monkeypatch.setattr(assess, "assess_with_ai",
-                        lambda session, arn, runtime, code_info: {
+                        lambda session, arn, runtime, code_info, vulns=None, rules=None: {
                             "complexity": "LOW", "summary": "s", "migration_risks": "none",
                             "deprecated_apis": [], "breaking_changes": [], "dependency_issues": []})
 

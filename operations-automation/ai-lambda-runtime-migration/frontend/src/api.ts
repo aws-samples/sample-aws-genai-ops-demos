@@ -13,6 +13,7 @@
 //   GET  /migrate-run/{arn+} -> one batch execution's status + phases
 //   GET  /migrate-runs       -> recent batch executions (Steps card re-attach, Activity log)
 import { getIdToken } from './auth';
+import type { ScoringRules } from './scoring';
 
 const apiUrl: string = (import.meta.env.VITE_API_URL || '').replace(/\/$/, '');
 
@@ -37,6 +38,29 @@ export type MigrationRunStatus = 'NOT_STARTED' | 'QUEUED' | 'IN_PROGRESS' | 'REJ
 
 // One row of the scoped inventory. FLAT (unlike the lifecycle tracker's nested
 // affected_resource_details): one Lambda function = one row, keyed on item_key.
+// One rule step of a score, as stored by the backend.
+export interface ScorePart {
+  step: string;
+  points: number;
+  detail: string;
+}
+
+// One known vulnerability of a pinned dependency (OSV.dev, backend/security.py).
+export interface Vulnerability {
+  id: string;                 // CVE id when one exists, else the advisory id
+  aliases?: string[];
+  ecosystem: string;          // PyPI / npm / NuGet
+  package: string;
+  version: string;
+  file: string;               // manifest it is pinned in
+  dev: boolean;               // only in a dev/test manifest
+  severity: 'CRITICAL' | 'HIGH' | 'MODERATE' | 'LOW' | 'UNKNOWN';
+  cvss_score?: number | null;
+  summary?: string;
+  fixed_in?: string[];
+  url: string;                // osv.dev advisory page
+}
+
 export interface MigrationFunction {
   item_key: string;            // fn#<account>#<region>#<arn>
   function_arn: string;
@@ -64,13 +88,27 @@ export interface MigrationFunction {
   priority_reasoning?: string;
   priority_base?: number;      // rule-based base score
   priority_adjustment?: number;  // Nova adjustment in [-15, 15]
+  priority_base_parts?: ScorePart[];  // the rule steps of priority_base (discover.base_priority_parts)
   // Nova assessment (Assess phase)
-  migration_complexity?: string;   // Low / Medium / High
+  migration_complexity?: string;   // LOW / MEDIUM / HIGH, read from complexity_score (backend/complexity.py)
+  complexity_score?: number;       // 0..100 = rules + Nova adjustment
+  complexity_base?: number;        // sum of complexity_parts
+  complexity_adjustment?: number;  // Nova adjustment in [-15, 15]
+  complexity_reasoning?: string;
+  complexity_parts?: ScorePart[];
   assessment_summary?: string;
   migration_risks?: string;        // backend scalar (a single risks string, not a list)
   deprecated_apis?: string[];
   breaking_changes?: string[];
   dependency_issues?: string[];
+  // Security (Assess phase): OSV.dev facts for the pinned dependencies (not AI)
+  // and Nova's insecure-code-pattern notes (AI). See backend/security.py.
+  vulnerabilities?: Vulnerability[];
+  vulnerability_scan?: 'ok' | 'partial' | 'failed' | 'no_pins' | 'disabled';
+  pinned_dependencies?: number;
+  security_findings?: string[];
+  priority_security_bonus?: number;  // 0..15, set by code from the highest severity
+  priority_security_reason?: string;
   lines_of_code?: number;
   num_source_files?: number;
   num_manifests?: number;
@@ -186,6 +224,23 @@ interface GitSettings {
 export const getSettings = async (): Promise<{ settings: Partial<GitSettings> }> => {
   const result = await invokeAction({ action: 'get_settings' });
   return { settings: result.settings || {} };
+};
+
+// --- Scoring rules (Settings > Scoring rules) -------------------------------
+
+// The rules scoring uses now (saved, else defaults) and the defaults.
+export const getScoringRules = async (): Promise<{ rules: ScoringRules; defaults: ScoringRules; limit: number }> => {
+  const result = await invokeAction({ action: 'get_scoring_rules' });
+  return { rules: result.rules, defaults: result.defaults, limit: result.limit ?? 100 };
+};
+
+// Save the rules. The backend validates them again and refuses any set whose
+// highest possible score passes 100 (saved: false, errors).
+export const saveScoringRules = async (
+  rules: ScoringRules,
+): Promise<{ saved: boolean; rules?: ScoringRules; errors?: string[] }> => {
+  const result = await invokeAction({ action: 'put_scoring_rules', rules });
+  return { saved: !!result.saved, rules: result.rules, errors: result.errors };
 };
 
 // Persist the settings. The backend whitelists the fields it stores.
