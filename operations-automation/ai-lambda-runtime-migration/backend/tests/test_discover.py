@@ -333,8 +333,11 @@ def test_discover_scope_writes_priority_base_and_adjustment(monkeypatch):
     assert prio[0].kwargs["Key"] == {"item_key": item_key("111", "us-east-1", arn)}
     expr = prio[0].kwargs["UpdateExpression"]
     assert "priority_base = :b" in expr and "priority_adjustment = :a" in expr
-    assert prio[0].kwargs["ExpressionAttributeValues"] == {
-        ":s": 80, ":l": "CRITICAL", ":r": "prod tag", ":b": 72, ":a": 8}
+    assert "priority_base_parts = :p" in expr
+    values = prio[0].kwargs["ExpressionAttributeValues"]
+    parts = values.pop(":p")
+    assert values == {":s": 80, ":l": "CRITICAL", ":r": "prod tag", ":b": 72, ":a": 8}
+    assert [p["step"] for p in parts] == ["Deprecation status", "Deadline", "Usage"]
 
 
 def test_discover_scope_keeps_the_stored_security_bonus(monkeypatch):

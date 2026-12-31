@@ -56,7 +56,8 @@ execution history:
    Download the deployment package (source plus manifests), look up each exact
    pinned dependency on OSV.dev (`backend/security.py`: names and versions only,
    never source; a failed lookup is recorded, never fatal), send the code and the
-   verified CVE facts to Nova for an AI assessment (complexity, deprecated APIs,
+   verified CVE facts to Nova for an AI assessment (a bounded complexity adjustment
+   on top of the rule score in `backend/complexity.py`, deprecated APIs,
    breaking changes, dependency issues, insecure code patterns, migration risks),
    add the deterministic security bonus to the priority score (highest severity:
    +15/+10/+5/0, half for dev/test-only, none when inactive; stored as

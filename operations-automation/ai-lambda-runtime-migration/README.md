@@ -125,7 +125,8 @@ Each account and each function is processed as its own checkpointed unit, so a f
 - **Container image functions**: skipped (cannot migrate via code)
 
 **Assess details**
-- **AI assessment**: classifies complexity (LOW/MEDIUM/HIGH), identifies deprecated APIs, breaking changes, dependency issues, and insecure code patterns
+- **AI assessment**: identifies deprecated APIs, breaking changes, dependency issues, and insecure code patterns
+- **Complexity score**: 0–100, scored like the priority. Rules count what Nova found (breaking change 15 each up to 45, deprecated API 8 each up to 24, dependency issue 5 each up to 15, code size +0/+5/+10, source cut to fit +5), then Nova adjusts by at most ±15 with one sentence of reasoning. LOW (0–29), MEDIUM (30–59), HIGH (60+). The function's split panel shows every step of both scores; the table shows the label only
 - **Known vulnerabilities**: every exact pin in `requirements*.txt` (dev and test files included), `package.json` and `.csproj` is looked up on [OSV.dev](https://osv.dev). The CVE list is a lookup, not a model answer: a CVE published after the model's training data is still found, and no id is invented. Only package names and versions leave the account. Severity is the advisory's own rating (GitHub), else computed from its CVSS v3 vector. Set `VULN_LOOKUP=off` on the pipeline Lambda to turn the lookup off where there is no internet egress
 - **Security bonus**: the highest severity found adds CRITICAL +15, HIGH +10, MODERATE +5, LOW 0 to the priority score; half when the package is only in a dev/test manifest; none for an inactive function (a cleanup candidate). Bonuses do not add up. The bonus is set by code, so it is deterministic, and it is stored apart from the base and the Nova adjustment so a rescan never adds it twice
 - **Target runtime**: fixed per language family by the managed transformation (nodejs24.x, dotnet10, python3.13); the assessment does not suggest one

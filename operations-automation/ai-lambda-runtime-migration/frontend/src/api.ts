@@ -37,6 +37,13 @@ export type MigrationRunStatus = 'NOT_STARTED' | 'QUEUED' | 'IN_PROGRESS' | 'REJ
 
 // One row of the scoped inventory. FLAT (unlike the lifecycle tracker's nested
 // affected_resource_details): one Lambda function = one row, keyed on item_key.
+// One rule step of a score, as stored by the backend.
+export interface ScorePart {
+  step: string;
+  points: number;
+  detail: string;
+}
+
 // One known vulnerability of a pinned dependency (OSV.dev, backend/security.py).
 export interface Vulnerability {
   id: string;                 // CVE id when one exists, else the advisory id
@@ -80,8 +87,14 @@ export interface MigrationFunction {
   priority_reasoning?: string;
   priority_base?: number;      // rule-based base score
   priority_adjustment?: number;  // Nova adjustment in [-15, 15]
+  priority_base_parts?: ScorePart[];  // the rule steps of priority_base (discover.base_priority_parts)
   // Nova assessment (Assess phase)
-  migration_complexity?: string;   // Low / Medium / High
+  migration_complexity?: string;   // LOW / MEDIUM / HIGH, read from complexity_score (backend/complexity.py)
+  complexity_score?: number;       // 0..100 = rules + Nova adjustment
+  complexity_base?: number;        // sum of complexity_parts
+  complexity_adjustment?: number;  // Nova adjustment in [-15, 15]
+  complexity_reasoning?: string;
+  complexity_parts?: ScorePart[];
   assessment_summary?: string;
   migration_risks?: string;        // backend scalar (a single risks string, not a list)
   deprecated_apis?: string[];

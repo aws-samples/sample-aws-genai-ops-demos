@@ -22,6 +22,7 @@ import boto3
 from aws_utils import get_region  # staged copy of shared/utils/aws_utils.py
 from common import convert_floats, extract_region, extract_function_name, error_code
 from model_id import model_id as _model_id  # computed once at init from staged aws_utils
+import complexity
 import security
 
 logger = logging.getLogger(__name__)
@@ -203,8 +204,12 @@ def assess_with_ai(session: boto3.session.Session, function_arn: str,
                 "inputSchema": {"json": {
                     "type": "object",
                     "properties": {
-                        "complexity": {"type": "string", "enum": ["LOW", "MEDIUM", "HIGH"],
-                                       "description": "Migration complexity classification"},
+                        "complexity_adjustment": {"type": "integer",
+                                                  "minimum": -complexity.ADJUSTMENT_LIMIT,
+                                                  "maximum": complexity.ADJUSTMENT_LIMIT,
+                                                  "description": f"Change to the rule-based complexity score, -{complexity.ADJUSTMENT_LIMIT} to +{complexity.ADJUSTMENT_LIMIT}; 0 when the counts already tell the story"},
+                        "complexity_reasoning": {"type": "string",
+                                                 "description": "One concise sentence explaining the complexity adjustment"},
                         "deprecated_apis": {"type": "array", "items": {"type": "string"},
                                             "description": "Deprecated APIs/imports/patterns found"},
                         "breaking_changes": {"type": "array", "items": {"type": "string"},
@@ -218,7 +223,7 @@ def assess_with_ai(session: boto3.session.Session, function_arn: str,
                         "migration_risks": {"type": "string",
                                             "description": "Only things that could break during or after the upgrade, or the literal 'none'."},
                     },
-                    "required": ["complexity", "deprecated_apis",
+                    "required": ["complexity_adjustment", "complexity_reasoning", "deprecated_apis",
                                  "breaking_changes", "dependency_issues", "security_findings",
                                  "summary", "migration_risks"],
                 }},
@@ -257,7 +262,7 @@ Your findings are handed to an automated upgrade agent (AWS Transform) as adviso
 - Flag dependency compatibility issues (pinned versions, known incompatible packages)
 - If a Known vulnerabilities section is given, every entry in it is verified: add each affected package to dependency_issues with the version that fixes it
 - In security_findings, list only insecure code patterns you can see in the source (for example unsafe archive extraction, command or shell injection, path traversal, hardcoded secrets, unvalidated URLs), naming the file and function; never invent CVE ids
-- Classify complexity as LOW (no breaking changes, simple bump), MEDIUM (some deprecated APIs to update), or HIGH (major refactoring needed)
+- Complexity is scored by rules from your lists: each breaking change +{complexity.BREAKING_POINTS} (at most {complexity.BREAKING_CAP}), each deprecated API +{complexity.DEPRECATED_POINTS} (at most {complexity.DEPRECATED_CAP}), each dependency issue +{complexity.DEPENDENCY_POINTS} (at most {complexity.DEPENDENCY_CAP}), plus code size; LOW is 0-29, MEDIUM 30-59, HIGH 60+. Do NOT pick a level. Return only complexity_adjustment (-{complexity.ADJUSTMENT_LIMIT} to +{complexity.ADJUSTMENT_LIMIT}) for what the counts miss (for example many call sites of one deprecated API, tangled logic, no tests; or a long but trivial change) and one sentence in complexity_reasoning; return 0 when the counts already tell the story
 - Provide a clear summary explaining your reasoning
 - If the code is clean with no issues, say so explicitly — do not invent problems
 
@@ -342,10 +347,16 @@ def assess_one(session: boto3.session.Session, target: dict, when: str) -> dict:
     pins = security.pinned_dependencies(download["extract_path"], download["source_files"])
     vulnerabilities, vuln_scan = security.lookup(pins)
     assessment = assess_with_ai(session, function_arn, runtime, code_info, vulnerabilities)
+    cx = complexity.complexity_score(assessment, code_info)
 
     updates = convert_floats({
         "migration_status": "ASSESSED",
-        "migration_complexity": assessment.get("complexity", "MEDIUM"),
+        "migration_complexity": cx["label"],
+        "complexity_score": cx["score"],
+        "complexity_base": cx["base"],
+        "complexity_adjustment": cx["adjustment"],
+        "complexity_reasoning": cx["reasoning"],
+        "complexity_parts": cx["parts"],
         "assessment_summary": assessment.get("summary", ""),
         "migration_risks": assessment.get("migration_risks", ""),
         "deprecated_apis": assessment.get("deprecated_apis", []),
@@ -382,5 +393,5 @@ def assess_one(session: boto3.session.Session, target: dict, when: str) -> dict:
         "item_key": key,
         "function_arn": function_arn,
         "status": "ASSESSED",
-        "complexity": assessment.get("complexity", "MEDIUM"),
+        "complexity": cx["label"],
     }
