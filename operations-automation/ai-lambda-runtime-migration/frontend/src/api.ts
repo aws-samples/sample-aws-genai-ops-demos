@@ -13,6 +13,7 @@
 //   GET  /migrate-run/{arn+} -> one batch execution's status + phases
 //   GET  /migrate-runs       -> recent batch executions (Steps card re-attach, Activity log)
 import { getIdToken } from './auth';
+import type { ScoringRules } from './scoring';
 
 const apiUrl: string = (import.meta.env.VITE_API_URL || '').replace(/\/$/, '');
 
@@ -223,6 +224,23 @@ interface GitSettings {
 export const getSettings = async (): Promise<{ settings: Partial<GitSettings> }> => {
   const result = await invokeAction({ action: 'get_settings' });
   return { settings: result.settings || {} };
+};
+
+// --- Scoring rules (Settings > Scoring rules) -------------------------------
+
+// The rules scoring uses now (saved, else defaults) and the defaults.
+export const getScoringRules = async (): Promise<{ rules: ScoringRules; defaults: ScoringRules; limit: number }> => {
+  const result = await invokeAction({ action: 'get_scoring_rules' });
+  return { rules: result.rules, defaults: result.defaults, limit: result.limit ?? 100 };
+};
+
+// Save the rules. The backend validates them again and refuses any set whose
+// highest possible score passes 100 (saved: false, errors).
+export const saveScoringRules = async (
+  rules: ScoringRules,
+): Promise<{ saved: boolean; rules?: ScoringRules; errors?: string[] }> => {
+  const result = await invokeAction({ action: 'put_scoring_rules', rules });
+  return { saved: !!result.saved, rules: result.rules, errors: result.errors };
 };
 
 // Persist the settings. The backend whitelists the fields it stores.

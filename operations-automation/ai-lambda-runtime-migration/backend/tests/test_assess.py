@@ -152,7 +152,7 @@ def test_assess_one_sets_new_fields_with_a_plain_set(monkeypatch):
                                              "code_content": "print(1)", "num_manifests": 1,
                                              "source_truncated": True})
     monkeypatch.setattr(assess, "assess_with_ai",
-                        lambda session, arn, runtime, code_info, vulns=None: {
+                        lambda session, arn, runtime, code_info, vulns=None, rules=None: {
                             "complexity": "LOW", "summary": "s", "migration_risks": "none",
                             "deprecated_apis": [], "breaking_changes": [], "dependency_issues": []})
 

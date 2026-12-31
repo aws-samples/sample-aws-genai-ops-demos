@@ -23,7 +23,9 @@ import Box from '@cloudscape-design/components/box';
 import Link from '@cloudscape-design/components/link';
 import Alert from '@cloudscape-design/components/alert';
 import StatusIndicator from '@cloudscape-design/components/status-indicator';
+import Tabs from '@cloudscape-design/components/tabs';
 import { getSettings, saveSettings } from '../api';
+import ScoringRulesTab from './ScoringRulesTab';
 import { DEFAULT_REPO_TAG } from '../constants';
 
 export default function SettingsPage() {
@@ -75,6 +77,13 @@ export default function SettingsPage() {
   };
 
   const repoTagShown = repoTag.trim() || DEFAULT_REPO_TAG;
+  const [tab, setTab] = useState('repository');
+  const repositoryTab = (
+    <RepositoryTab loading={loading} loadError={loadError} load={load} saved={saved} saving={saving}
+      handleSave={handleSave} saveError={saveError} setSaveError={setSaveError}
+      repoTag={repoTag} setRepoTag={setRepoTag} branchTag={branchTag} setBranchTag={setBranchTag}
+      repoTagShown={repoTagShown} />
+  );
 
   return (
     <ContentLayout
@@ -95,6 +104,27 @@ export default function SettingsPage() {
         </Header>
       }
     >
+      <Tabs
+        activeTabId={tab}
+        onChange={({ detail }) => setTab(detail.activeTabId)}
+        tabs={[
+          { id: 'repository', label: 'Source repository', content: repositoryTab },
+          { id: 'scoring', label: 'Scoring rules', content: <ScoringRulesTab /> },
+        ]}
+      />
+    </ContentLayout>
+  );
+}
+
+function RepositoryTab({ loading, loadError, load, saved, saving, handleSave, saveError, setSaveError,
+  repoTag, setRepoTag, branchTag, setBranchTag, repoTagShown }: {
+  loading: boolean; loadError: string | null; load: () => void; saved: boolean; saving: boolean;
+  handleSave: () => void; saveError: string | null; setSaveError: (v: string | null) => void;
+  repoTag: string; setRepoTag: (v: string) => void; branchTag: string; setBranchTag: (v: string) => void;
+  repoTagShown: string;
+}) {
+  return (
+    <>
       {loading ? (
         <Container>
           <StatusIndicator type="loading">Loading settings</StatusIndicator>
@@ -184,6 +214,6 @@ export default function SettingsPage() {
           </SpaceBetween>
         </Form>
       )}
-    </ContentLayout>
+    </>
   );
 }

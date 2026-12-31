@@ -2,6 +2,7 @@
 from unittest.mock import MagicMock
 
 import discover
+from tests.legacy_rules import LEGACY
 from common import extract_region
 from discover import (
     _priority_label, item_key, canonical_arn, support_home_region, base_priority_score,
@@ -11,12 +12,12 @@ from discover import (
 
 
 def test_priority_label_thresholds():
-    assert _priority_label(90) == "CRITICAL"
-    assert _priority_label(80) == "CRITICAL"
-    assert _priority_label(70) == "HIGH"
-    assert _priority_label(50) == "MEDIUM"
-    assert _priority_label(25) == "LOW"
-    assert _priority_label(0) == "INACTIVE"
+    assert _priority_label(90, LEGACY) == "CRITICAL"
+    assert _priority_label(80, LEGACY) == "CRITICAL"
+    assert _priority_label(70, LEGACY) == "HIGH"
+    assert _priority_label(50, LEGACY) == "MEDIUM"
+    assert _priority_label(25, LEGACY) == "LOW"
+    assert _priority_label(0, LEGACY) == "INACTIVE"
 
 
 def test_item_key_format():
@@ -62,14 +63,14 @@ def _fn(alert, days, daily, invokes_14d=100):
 
 def test_base_priority_score_bands():
     """The D3 bands, pinned: the ONE place the priority bands live."""
-    assert base_priority_score(_fn("Red", -79, 42)) == 85       # 75 + 5 (past deadline) + 5 (>= 10/day)
-    assert base_priority_score(_fn("Red", -79, 5)) == 80        # 75 + 5 + 0
-    assert base_priority_score(_fn("Yellow", 0, 1)) == 60       # 50 + 10 (<= 30 days) + 0
-    assert base_priority_score(_fn("Yellow", 150, 1)) == 50     # 50 + 0 + 0
-    assert base_priority_score(_fn("Yellow", 150, 0, 0)) == 15  # inactive, nothing else applied
-    assert base_priority_score(_fn("Red", -200, 500)) == 95     # 75 + 10 (<= -180) + 10 (>= 100/day)
-    assert base_priority_score(_fn("Red", -10, 0.5)) == 75      # 75 + 5 - 5 (< 1/day but not inactive)
-    assert base_priority_score(_fn("Yellow", 60, 20)) == 60     # 50 + 5 (<= 90 days) + 5
+    assert base_priority_score(_fn("Red", -79, 42), LEGACY) == 85       # 75 + 5 (past deadline) + 5 (>= 10/day)
+    assert base_priority_score(_fn("Red", -79, 5), LEGACY) == 80        # 75 + 5 + 0
+    assert base_priority_score(_fn("Yellow", 0, 1), LEGACY) == 60       # 50 + 10 (<= 30 days) + 0
+    assert base_priority_score(_fn("Yellow", 150, 1), LEGACY) == 50     # 50 + 0 + 0
+    assert base_priority_score(_fn("Yellow", 150, 0, 0), LEGACY) == 15  # inactive, nothing else applied
+    assert base_priority_score(_fn("Red", -200, 500), LEGACY) == 95     # 75 + 10 (<= -180) + 10 (>= 100/day)
+    assert base_priority_score(_fn("Red", -10, 0.5), LEGACY) == 75      # 75 + 5 - 5 (< 1/day but not inactive)
+    assert base_priority_score(_fn("Yellow", 60, 20), LEGACY) == 60     # 50 + 5 (<= 90 days) + 5
 
 
 def test_fallback_priorities_shape():
@@ -79,7 +80,7 @@ def test_fallback_priorities_shape():
         {"arn": "b", "alert_status": "Yellow", "invocation_count_14d": 0, "avg_daily_invokes": 0},
         {"arn": "c", "base_score": 61},                          # pre-computed base is reused
     ]
-    out = fallback_priorities(summaries)
+    out = fallback_priorities(summaries, LEGACY)
     assert set(out) == {"a", "b", "c"}
     assert out["a"] == {"score": 80, "base": 80, "adjustment": 0, "reasoning": "rule-based score"}
     assert out["b"]["score"] == out["b"]["base"] == 15
@@ -124,11 +125,11 @@ def test_prioritize_applies_and_clamps_adjustment(monkeypatch):
     a, b, c = "arn:a", "arn:b", "arn:c"
     # Red / -79 days with 5, 500 and 0.5 invokes per day -> bases 80, 90, 75 (pinned below).
     fns = [_active_fn(a, base_daily=5.0), _active_fn(b, base_daily=500.0), _active_fn(c, base_daily=0.5)]
-    bases = {arn: base_priority_score(fn) for arn, fn in zip((a, b, c), fns)}
+    bases = {arn: base_priority_score(fn, LEGACY) for arn, fn in zip((a, b, c), fns)}
     assert bases == {a: 80, b: 90, c: 75}
     fake = _fake_bedrock(monkeypatch, [_tool_response({a: (8, "prod tag"), b: (40, "huge"), c: (-40, "dev")})])
 
-    out = prioritize_with_bedrock(MagicMock(), "us-east-1", fns)
+    out = prioritize_with_bedrock(MagicMock(), "us-east-1", fns, LEGACY)
 
     assert out[a] == {"score": 88, "base": 80, "adjustment": 8, "reasoning": "prod tag"}
     assert out[b]["adjustment"] == 15 and out[b]["score"] == 100          # +40 clamped to +15, final <= 100
@@ -142,10 +143,10 @@ def test_prioritize_adjustment_on_base_72(monkeypatch):
     """The drawer example: +8 on a base-72 function -> 80 / 72 / +8."""
     arn = "arn:x"
     fn = _active_fn(arn)
-    monkeypatch.setattr(discover, "base_priority_score", lambda f: 72)
+    monkeypatch.setattr(discover, "base_priority_score", lambda f, rules=None: 72)
     _fake_bedrock(monkeypatch, [_tool_response({arn: (8, "prod tag")})])
 
-    out = prioritize_with_bedrock(MagicMock(), "us-east-1", [fn])
+    out = prioritize_with_bedrock(MagicMock(), "us-east-1", [fn], LEGACY)
 
     assert out[arn] == {"score": 80, "base": 72, "adjustment": 8, "reasoning": "prod tag"}
 
@@ -156,7 +157,7 @@ def test_prioritize_batches_by_50(monkeypatch):
     responses = [_tool_response({a: (0, "no hint") for a in arns[s:s + 50]}) for s in (0, 50, 100)]
     fake = _fake_bedrock(monkeypatch, responses)
 
-    out = prioritize_with_bedrock(MagicMock(), "us-east-1", fns)
+    out = prioritize_with_bedrock(MagicMock(), "us-east-1", fns, LEGACY)
 
     assert fake.converse.call_count == 3
     assert set(out) == set(arns)
@@ -175,7 +176,7 @@ def test_prioritize_failed_batch_falls_back_alone(monkeypatch, caplog):
     _fake_bedrock(monkeypatch, [_tool_response({a: (3, "nova says") for a in arns[:50]}), boom])
 
     with caplog.at_level("WARNING"):
-        out = prioritize_with_bedrock(MagicMock(), "us-east-1", fns)
+        out = prioritize_with_bedrock(MagicMock(), "us-east-1", fns, LEGACY)
 
     assert all(out[a]["reasoning"] == "nova says" and out[a]["adjustment"] == 3 for a in arns[:50])
     for a in arns[50:]:
@@ -187,7 +188,7 @@ def test_prioritize_without_tool_use_falls_back(monkeypatch):
     arn = "arn:a"
     _fake_bedrock(monkeypatch, [{"output": {"message": {"content": [{"text": "I cannot."}]}}}])
 
-    out = prioritize_with_bedrock(MagicMock(), "us-east-1", [_active_fn(arn)])
+    out = prioritize_with_bedrock(MagicMock(), "us-east-1", [_active_fn(arn)], LEGACY)
 
     assert out == {arn: {"score": 85, "base": 85, "adjustment": 0, "reasoning": "rule-based score"}}
 
@@ -199,7 +200,7 @@ def test_prioritize_excludes_skipped_and_fills_missing(monkeypatch, caplog):
     _fake_bedrock(monkeypatch, [_tool_response({a: (-5, "staging"), "arn:unknown": (9, "?")})])
 
     with caplog.at_level("WARNING"):
-        out = prioritize_with_bedrock(MagicMock(), "us-east-1", fns)
+        out = prioritize_with_bedrock(MagicMock(), "us-east-1", fns, LEGACY)
 
     assert set(out) == {a, b}                                 # SKIPPED never scored
     assert out[a] == {"score": 80, "base": 85, "adjustment": -5, "reasoning": "staging"}
@@ -219,7 +220,7 @@ def test_prioritize_prompt_wording(monkeypatch):
     arn = "arn:a"
     fake = _fake_bedrock(monkeypatch, [_tool_response({arn: (0, "ok")})])
 
-    prioritize_with_bedrock(MagicMock(), "us-east-1", [_active_fn(arn, tags={"environment": "prod"})])
+    prioritize_with_bedrock(MagicMock(), "us-east-1", [_active_fn(arn, tags={"environment": "prod"})], LEGACY)
 
     kwargs = fake.converse.call_args.kwargs
     text = kwargs["messages"][0]["content"][0]["text"]
@@ -258,7 +259,7 @@ def _patch_scope(monkeypatch):
                         lambda session, arn, region: {"package_type": "Zip",
                                                       "migration_status": "DISCOVERED"})
     monkeypatch.setattr(discover, "prioritize_with_bedrock",
-                        lambda session, region, functions: {})
+                        lambda session, region, functions, rules=None: {})
     return table
 
 
@@ -321,7 +322,7 @@ def test_discover_scope_writes_priority_base_and_adjustment(monkeypatch):
     monkeypatch.setattr(discover, "query_trusted_advisor",
                         lambda session, region: {"functions": [_ta_fn(arn)], "message": "Found 1 function(s)."})
     monkeypatch.setattr(discover, "prioritize_with_bedrock",
-                        lambda session, region, functions: {
+                        lambda session, region, functions, rules=None: {
                             arn: {"score": 80, "base": 72, "adjustment": 8, "reasoning": "prod tag"}})
 
     discover_scope(MagicMock(), {"account_id": "111", "region": "us-east-1", "support_tier": "business"},
@@ -351,7 +352,7 @@ def test_discover_scope_keeps_the_stored_security_bonus(monkeypatch):
     monkeypatch.setattr(discover, "query_trusted_advisor",
                         lambda session, region: {"functions": [_ta_fn(arn)], "message": "Found 1 function(s)."})
     monkeypatch.setattr(discover, "prioritize_with_bedrock",
-                        lambda session, region, functions: {
+                        lambda session, region, functions, rules=None: {
                             arn: {"score": 75, "base": 70, "adjustment": 5, "reasoning": "r"}})
 
     discover_scope(MagicMock(), {"account_id": "111", "region": "us-east-1", "support_tier": "business"},

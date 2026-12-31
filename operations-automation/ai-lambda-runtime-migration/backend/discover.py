@@ -32,6 +32,7 @@ from botocore.exceptions import ClientError
 from aws_utils import get_region  # staged copy of shared/utils/aws_utils.py
 from common import convert_floats, extract_region, extract_function_name, error_code as _error_code
 from model_id import model_id as _model_id  # computed once at init from staged aws_utils
+import scoring_rules
 import security
 
 logger = logging.getLogger(__name__)
@@ -392,15 +393,17 @@ def enrich_function(session: boto3.session.Session, function_arn: str, default_r
 # Prioritization (pure helper + Bedrock)
 # ---------------------------------------------------------------------------
 
-def _priority_label(score: int) -> str:
-    """Human-readable priority label from the numeric score. Pure."""
-    if score >= 80:
+def _priority_label(score: int, rules: Optional[dict] = None) -> str:
+    """Priority label from the numeric score and the level floors in the
+    scoring rules (scoring_rules.py; defaults when not given). Pure."""
+    p = (rules or scoring_rules.DEFAULTS)["priority"]
+    if score >= p["bandCritical"]:
         return "CRITICAL"
-    if score >= 60:
+    if score >= p["bandHigh"]:
         return "HIGH"
-    if score >= 40:
+    if score >= p["bandMedium"]:
         return "MEDIUM"
-    if score >= 20:
+    if score >= p["bandLow"]:
         return "LOW"
     return "INACTIVE"
 
@@ -409,84 +412,87 @@ def _priority_label(score: int) -> str:
 # property per function, so an unbounded scope would blow the tool schema.
 PRIORITIZE_BATCH = 50
 # Nova may move the rule-based base score by at most this much, either way.
-ADJUSTMENT_LIMIT = 15
+# The saved scoring rules (priority.novaLimit) set it; this is the default.
+ADJUSTMENT_LIMIT = scoring_rules.DEFAULTS["priority"]["novaLimit"]
 # priority_reasoning when a function's score is the base score alone.
 RULE_BASED_REASON = "rule-based score"
 
 
-def base_priority_score(fn: dict) -> int:
+def base_priority_score(fn: dict, rules: Optional[dict] = None) -> int:
     """Rule-based priority base score of one function, 0..100. Pure.
 
-    The ONE implementation of the priority bands (the prompt no longer carries
-    them; Nova only adjusts this score by at most ADJUSTMENT_LIMIT):
-      * inactive (invocation_count_14d == 0 and avg_daily_invokes == 0): 15,
-        nothing else applied (the INACTIVE band, a cleanup candidate);
-      * otherwise start at 75 for alert_status Red, 50 for anything else (Yellow);
-      * deadline bonus, Red: +10 if days_to_deprecation <= -180, +5 if < 0;
-        Yellow: +10 if days_to_deprecation <= 30, +5 if <= 90;
-      * usage: avg_daily_invokes >= 100 -> +10; >= 10 -> +5; < 1 -> -5;
-      * clamped to 0..100.
-    Examples: Red / -79 days / 42 per day -> 85; Red / -79 / 5 -> 80;
-    Yellow / 0 days / 1 per day -> 60; Yellow / 150 days / 1 -> 50; inactive -> 15.
+    The ONE implementation of the priority rules (Nova only adjusts this score
+    by at most priority.novaLimit). The points come from the scoring rules
+    (scoring_rules.py, editable in Settings); see base_priority_parts.
     """
-    return max(0, min(100, sum(p["points"] for p in base_priority_parts(fn))))
+    return max(0, min(100, sum(p["points"] for p in base_priority_parts(fn, rules))))
 
 
-def base_priority_parts(fn: dict) -> List[dict]:
+def base_priority_parts(fn: dict, rules: Optional[dict] = None) -> List[dict]:
     """The rule steps behind base_priority_score, shown by the dashboard. Pure.
 
     [{step, points, detail}] whose points add up to the base before the clamp.
-    The first part is the starting value; the others are signed changes.
+    The first part is the starting value; the others are signed changes:
+      * inactive (invocation_count_14d == 0 and avg_daily_invokes == 0):
+        startInactive, nothing else applied (a cleanup candidate);
+      * otherwise startRed for alert_status Red, startYellow for anything else;
+      * deadline, Red: redFarPts if redFarDays or more past, redPastPts if past;
+        Yellow: yellowNearPts if yellowNearDays or less left, yellowSoonPts if
+        yellowSoonDays or less;
+      * usage: usageHighPts at usageHighCalls a day or more, usageMidPts at
+        usageMidCalls or more, usageLowPts under usageLowCalls.
     """
+    r = (rules or scoring_rules.DEFAULTS)["priority"]
     invokes_14d = int(fn.get("invocation_count_14d", 0) or 0)
     daily = float(fn.get("avg_daily_invokes", 0) or 0)
     if invokes_14d == 0 and daily == 0:
-        return [{"step": "Usage", "points": 15,
-                 "detail": "No calls in 14 days: inactive. A fixed 15, no other rule applies."}]
+        return [{"step": "Usage", "points": r["startInactive"],
+                 "detail": f"No calls in 14 days: inactive. A fixed {r['startInactive']}, no other rule applies."}]
     red = str(fn.get("alert_status", "")).lower() == "red"
     days = int(fn.get("days_to_deprecation", 0) or 0)
-    parts = [{"step": "Deprecation status", "points": 75 if red else 50,
+    parts = [{"step": "Deprecation status", "points": r["startRed"] if red else r["startYellow"],
               "detail": (f"Red: runtime deprecated {abs(days)} days ago (Trusted Advisor)" if red
                          else f"Yellow: runtime deprecated in {days} days (Trusted Advisor)")}]
     if red:
-        if days <= -180:
-            deadline, why = 10, "180 days or more past the deadline"
+        if days <= -r["redFarDays"]:
+            deadline, why = r["redFarPts"], f"{r['redFarDays']} days or more past the deadline"
         elif days < 0:
-            deadline, why = 5, "Past the deadline"
+            deadline, why = r["redPastPts"], "Past the deadline"
         else:
             deadline, why = 0, "Deadline not passed yet"
-    elif days <= 30:
-        deadline, why = 10, "30 days or less left"
-    elif days <= 90:
-        deadline, why = 5, "90 days or less left"
+    elif days <= r["yellowNearDays"]:
+        deadline, why = r["yellowNearPts"], f"{r['yellowNearDays']} days or less left"
+    elif days <= r["yellowSoonDays"]:
+        deadline, why = r["yellowSoonPts"], f"{r['yellowSoonDays']} days or less left"
     else:
-        deadline, why = 0, "More than 90 days left"
+        deadline, why = 0, f"More than {r['yellowSoonDays']} days left"
     parts.append({"step": "Deadline", "points": deadline, "detail": why})
-    if daily >= 100:
-        usage, band = 10, "100 or more"
-    elif daily >= 10:
-        usage, band = 5, "between 10 and 100"
-    elif daily < 1:
-        usage, band = -5, "under 1"
+    if daily >= r["usageHighCalls"]:
+        usage, band = r["usageHighPts"], f"{r['usageHighCalls']} or more"
+    elif daily >= r["usageMidCalls"]:
+        usage, band = r["usageMidPts"], f"between {r['usageMidCalls']} and {r['usageHighCalls']}"
+    elif daily < r["usageLowCalls"]:
+        usage, band = r["usageLowPts"], f"under {r['usageLowCalls']}"
     else:
-        usage, band = 0, "between 1 and 10"
+        usage, band = 0, f"between {r['usageLowCalls']} and {r['usageMidCalls']}"
     parts.append({"step": "Usage", "points": usage, "detail": f"{round(daily, 1):g} calls a day ({band})"})
     return parts
 
 
-def fallback_priorities(func_summaries: List[dict]) -> Dict[str, dict]:
+def fallback_priorities(func_summaries: List[dict], rules: Optional[dict] = None) -> Dict[str, dict]:
     """Priorities from the base score alone (Bedrock unavailable, no toolUse, or a
     function missing from Nova's answer): adjustment 0, reasoning RULE_BASED_REASON.
     Summaries carry `base_score` when they come from prioritize_with_bedrock; any
     other dict is scored on the spot. Pure."""
     out = {}
     for fn in func_summaries:
-        base = int(fn["base_score"]) if "base_score" in fn else base_priority_score(fn)
+        base = int(fn["base_score"]) if "base_score" in fn else base_priority_score(fn, rules)
         out[fn["arn"]] = {"score": base, "base": base, "adjustment": 0, "reasoning": RULE_BASED_REASON}
     return out
 
 
-def prioritize_with_bedrock(session: boto3.session.Session, region: str, functions: List[dict]) -> Dict[str, dict]:
+def prioritize_with_bedrock(session: boto3.session.Session, region: str, functions: List[dict],
+                            rules: Optional[dict] = None) -> Dict[str, dict]:
     """Rule-based base score plus a bounded Nova adjustment, batched by PRIORITIZE_BATCH.
 
     The base comes from base_priority_score (code, deterministic). Nova sees the
@@ -517,10 +523,13 @@ def prioritize_with_bedrock(session: boto3.session.Session, region: str, functio
             "layers": fn.get("layers", []),
             "package_type": fn.get("package_type", "Zip"),
             "last_invocation_date": fn.get("last_invocation_date"),
-            "base_score": base_priority_score(fn),
+            "base_score": base_priority_score(fn, rules),
         })
     if not func_summaries:
         return {}
+    limit = int((rules or scoring_rules.DEFAULTS)["priority"]["novaLimit"])
+    if limit == 0:  # Nova turned off in the scoring rules: rules only, no Bedrock call
+        return fallback_priorities(func_summaries, rules)
 
     # Bedrock runs in the Lambda's OWN region with hub credentials, never the
     # scanned function's region or an assumed spoke session: _model_id is a
@@ -544,8 +553,8 @@ You MUST use the submit_priority_adjustments tool to return your analysis. DO NO
                 "description": f"Adjustment for {fn['arn']} ({fn['runtime']}, {fn['alert_status']}, base {fn['base_score']})",
                 "properties": {
                     "arn": {"type": "string", "description": "The function ARN"},
-                    "adjustment": {"type": "integer", "minimum": -ADJUSTMENT_LIMIT, "maximum": ADJUSTMENT_LIMIT,
-                                   "description": f"Adjustment to the base score, -{ADJUSTMENT_LIMIT} to +{ADJUSTMENT_LIMIT}; 0 when nothing justifies a change"},
+                    "adjustment": {"type": "integer", "minimum": -limit, "maximum": limit,
+                                   "description": f"Adjustment to the base score, -{limit} to +{limit}; 0 when nothing justifies a change"},
                     "reasoning": {"type": "string", "description": "One concise sentence for the adjustment"},
                 },
                 "required": ["arn", "adjustment", "reasoning"],
@@ -568,7 +577,7 @@ You MUST use the submit_priority_adjustments tool to return your analysis. DO NO
 The functions below run deprecated Lambda runtimes and must be ordered into a migration backlog for operators.
 Each function carries a base_score (0-100, higher = migrate sooner) that rules already computed from its
 alert status, deprecation deadline and usage. Do NOT re-score it. Return ONLY an adjustment between
--{ADJUSTMENT_LIMIT} and +{ADJUSTMENT_LIMIT} per function, based on what the rules cannot read:
+-{limit} and +{limit} per function, based on what the rules cannot read:
 - tag semantics: environment / prod / stage, business, app or team names, customer-facing hints
 - function-name hints (what the function seems to do and for whom)
 - runtime major-version age: older major versions of a runtime first; days_to_deprecation already carries the deadline
@@ -588,7 +597,7 @@ Return 0 when nothing in the metadata justifies a change.
 ## Response style and format requirements:
 - You MUST use the submit_priority_adjustments tool to return the adjustments
 - DO NOT respond with plain text
-- Each adjustment MUST be an integer between -{ADJUSTMENT_LIMIT} and +{ADJUSTMENT_LIMIT}
+- Each adjustment MUST be an integer between -{limit} and +{limit}
 - Each reasoning MUST be one concise sentence"""
 
         try:
@@ -614,7 +623,7 @@ Return 0 when nothing in the metadata justifies a change.
                                    batch_no, len(batches), _log_ref(arn))
                     continue
                 base = base_by_arn[arn]
-                adj = max(-ADJUSTMENT_LIMIT, min(ADJUSTMENT_LIMIT, int(val.get("adjustment", 0))))
+                adj = max(-limit, min(limit, int(val.get("adjustment", 0))))
                 batch_result[arn] = {
                     "score": max(0, min(100, base + adj)),
                     "base": base,
@@ -625,14 +634,14 @@ Return 0 when nothing in the metadata justifies a change.
             if missing:
                 logger.warning("prioritize batch %d/%d: %d function(s) missing from Nova's answer, rule-based score kept",
                                batch_no, len(batches), len(missing))
-                batch_result.update(fallback_priorities(missing))
+                batch_result.update(fallback_priorities(missing, rules))
             logger.info("prioritize batch %d/%d: Nova adjusted %d of %d functions",
                         batch_no, len(batches), len(batch) - len(missing), len(batch))
             result.update(batch_result)
         except Exception as e:
             logger.warning("prioritize batch %d/%d fell back to rule-based scores: %s",
                            batch_no, len(batches), _error_code(e))
-            result.update(fallback_priorities(batch))
+            result.update(fallback_priorities(batch, rules))
 
     return result
 
@@ -869,7 +878,8 @@ def discover_scope(session: boto3.session.Session, cell: dict, run_id: str, when
     # adjustment, plus the security bonus the last Assess stored (security.py),
     # written field-scoped so the row's other history is untouched.
     if all_active:
-        priorities = prioritize_with_bedrock(session, region, all_active)
+        rules = scoring_rules.load()  # Settings > Scoring rules, defaults when unset
+        priorities = prioritize_with_bedrock(session, region, all_active, rules)
         arn_to_key = {f["function_arn"]: f["item_key"] for f in all_active}
         bonus_by_arn = {f["function_arn"]: int(f.get("priority_security_bonus", 0) or 0) for f in all_active}
         fn_by_arn = {f["function_arn"]: f for f in all_active}
@@ -883,9 +893,9 @@ def discover_scope(session: boto3.session.Session, cell: dict, run_id: str, when
                 UpdateExpression="SET priority_score = :s, priority_label = :l, priority_reasoning = :r, "
                                  "priority_base = :b, priority_adjustment = :a, priority_base_parts = :p",
                 ExpressionAttributeValues={
-                    ":s": score, ":l": _priority_label(score), ":r": p["reasoning"],
+                    ":s": score, ":l": _priority_label(score, rules), ":r": p["reasoning"],
                     ":b": p["base"], ":a": p["adjustment"],
-                    ":p": convert_floats(base_priority_parts(fn_by_arn.get(arn, {})))},
+                    ":p": convert_floats(base_priority_parts(fn_by_arn.get(arn, {}), rules))},
             )
 
     result = {

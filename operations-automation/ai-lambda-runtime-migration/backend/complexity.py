@@ -2,31 +2,37 @@
 Migration complexity score: rules over what Nova found in the code, plus a
 bounded Nova adjustment. Same shape as the priority score (discover.py).
 
-Nova no longer picks LOW/MEDIUM/HIGH on its own. It lists the breaking changes,
+Nova does not pick LOW/MEDIUM/HIGH on its own. It lists the breaking changes,
 deprecated APIs and dependency issues it sees, and returns an adjustment of at
-most ADJUSTMENT_LIMIT for what the counts miss, with one sentence of reasoning.
-The level is then read from the score, so the dashboard can show every step.
+most complexity.novaLimit for what the counts miss, with one sentence of
+reasoning. The level is then read from the score, so the dashboard can show
+every step.
 
-Plain functions, no AWS client.
+The points come from the scoring rules (scoring_rules.py, editable in
+Settings > Scoring rules). Plain functions, no AWS client.
 """
 
-from typing import Any, Dict, List
+from typing import Any, Dict, List, Optional
 
-ADJUSTMENT_LIMIT = 15
-
-# (points per item, cap) for each counted list.
-BREAKING_POINTS, BREAKING_CAP = 15, 45
-DEPRECATED_POINTS, DEPRECATED_CAP = 8, 24
-DEPENDENCY_POINTS, DEPENDENCY_CAP = 5, 15
-PARTIAL_READ_POINTS = 5
-
-# Lower bound of each level, highest first.
-LEVELS = [(60, "HIGH"), (30, "MEDIUM"), (0, "LOW")]
+import scoring_rules
 
 
-def complexity_label(score: int) -> str:
-    """LOW (0-29), MEDIUM (30-59), HIGH (60-100). Pure."""
-    return next(label for floor, label in LEVELS if score >= floor)
+def _rules(rules: Optional[dict]) -> Dict[str, Any]:
+    return (rules or scoring_rules.DEFAULTS)["complexity"]
+
+
+def adjustment_limit(rules: Optional[dict] = None) -> int:
+    return int(_rules(rules)["novaLimit"])
+
+
+def complexity_label(score: int, rules: Optional[dict] = None) -> str:
+    """LOW, MEDIUM or HIGH from the level floors in the rules. Pure."""
+    c = _rules(rules)
+    if score >= c["bandHigh"]:
+        return "HIGH"
+    if score >= c["bandMedium"]:
+        return "MEDIUM"
+    return "LOW"
 
 
 def _plural(n: int, word: str) -> str:
@@ -39,36 +45,40 @@ def _counted(step: str, items: List[Any], each: int, cap: int, word: str) -> Dic
     return {"step": step, "points": min(n * each, cap), "detail": f"{found} · {each} each, at most {cap}"}
 
 
-def base_complexity_parts(assessment: dict, code_info: dict) -> List[Dict[str, Any]]:
+def base_complexity_parts(assessment: dict, code_info: dict, rules: Optional[dict] = None) -> List[Dict[str, Any]]:
     """The rule steps of the complexity score: [{step, points, detail}]. Pure."""
+    c = _rules(rules)
     lines = int(code_info.get("lines_of_code", 0) or 0)
     files = int(code_info.get("num_source_files", 0) or 0)
-    size = 10 if lines >= 1000 else 5 if lines >= 200 else 0
+    size = c["sizeBigPts"] if lines >= c["sizeBigLines"] else c["sizeMidPts"] if lines >= c["sizeMidLines"] else 0
     parts = [
-        _counted("Breaking changes", assessment.get("breaking_changes"), BREAKING_POINTS, BREAKING_CAP, "breaking change"),
-        _counted("Deprecated APIs", assessment.get("deprecated_apis"), DEPRECATED_POINTS, DEPRECATED_CAP, "deprecated API"),
-        _counted("Dependency issues", assessment.get("dependency_issues"), DEPENDENCY_POINTS, DEPENDENCY_CAP, "dependency issue"),
+        _counted("Breaking changes", assessment.get("breaking_changes"), c["breakingEach"], c["breakingCap"], "breaking change"),
+        _counted("Deprecated APIs", assessment.get("deprecated_apis"), c["deprecatedEach"], c["deprecatedCap"], "deprecated API"),
+        _counted("Dependency issues", assessment.get("dependency_issues"), c["depsEach"], c["depsCap"], "dependency issue"),
         {"step": "Code size", "points": size,
-         "detail": f"{lines:,} lines in {_plural(files, 'source file')} (under 200: +0 · 200 to 999: +5 · 1,000 or more: +10)"},
+         "detail": (f"{lines:,} lines in {_plural(files, 'source file')} "
+                    f"(under {c['sizeMidLines']:,}: +0 · {c['sizeMidLines']:,} or more: +{c['sizeMidPts']} · "
+                    f"{c['sizeBigLines']:,} or more: +{c['sizeBigPts']})")},
     ]
     if code_info.get("source_truncated"):
-        parts.append({"step": "Partial read", "points": PARTIAL_READ_POINTS,
+        parts.append({"step": "Partial read", "points": c["partialPts"],
                       "detail": "The source was cut to fit, so Nova saw only part of it"})
     return parts
 
 
-def complexity_score(assessment: dict, code_info: dict) -> Dict[str, Any]:
+def complexity_score(assessment: dict, code_info: dict, rules: Optional[dict] = None) -> Dict[str, Any]:
     """{score, label, base, adjustment, reasoning, parts} for one assessment. Pure.
 
-    score = clamp(sum(parts) + clamp(adjustment, -15, 15), 0, 100).
+    score = clamp(sum(parts) + clamp(adjustment, -limit, limit), 0, 100).
     """
-    parts = base_complexity_parts(assessment, code_info)
+    parts = base_complexity_parts(assessment, code_info, rules)
     base = max(0, min(100, sum(p["points"] for p in parts)))
+    limit = adjustment_limit(rules)
     try:
         adjustment = int(assessment.get("complexity_adjustment", 0) or 0)
     except (TypeError, ValueError):
         adjustment = 0
-    adjustment = max(-ADJUSTMENT_LIMIT, min(ADJUSTMENT_LIMIT, adjustment))
+    adjustment = max(-limit, min(limit, adjustment))
     score = max(0, min(100, base + adjustment))
-    return {"score": score, "label": complexity_label(score), "base": base, "adjustment": adjustment,
+    return {"score": score, "label": complexity_label(score, rules), "base": base, "adjustment": adjustment,
             "reasoning": str(assessment.get("complexity_reasoning", "") or ""), "parts": parts}

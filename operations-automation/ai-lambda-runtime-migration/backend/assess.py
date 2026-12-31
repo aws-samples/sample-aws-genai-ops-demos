@@ -23,6 +23,7 @@ from aws_utils import get_region  # staged copy of shared/utils/aws_utils.py
 from common import convert_floats, extract_region, extract_function_name, error_code
 from model_id import model_id as _model_id  # computed once at init from staged aws_utils
 import complexity
+import scoring_rules
 import security
 
 logger = logging.getLogger(__name__)
@@ -178,7 +179,8 @@ def read_source_code(extract_path: str, source_files: List[str]) -> Dict[str, An
 
 def assess_with_ai(session: boto3.session.Session, function_arn: str,
                    runtime: str, code_info: dict,
-                   vulnerabilities: Optional[List[dict]] = None) -> Dict[str, Any]:
+                   vulnerabilities: Optional[List[dict]] = None,
+                   rules: Optional[dict] = None) -> Dict[str, Any]:
     """Send source code to Nova for a migration and security assessment (constrained decoding).
 
     `vulnerabilities` are the OSV.dev facts for the pinned dependencies
@@ -195,6 +197,8 @@ def assess_with_ai(session: boto3.session.Session, function_arn: str,
     region so the endpoint and the profile prefix always match.
     """
     bedrock = boto3.client("bedrock-runtime", region_name=get_region())
+    cr = (rules or scoring_rules.DEFAULTS)["complexity"]
+    limit = int(cr["novaLimit"])
 
     tool_config = {
         "tools": [{
@@ -205,9 +209,9 @@ def assess_with_ai(session: boto3.session.Session, function_arn: str,
                     "type": "object",
                     "properties": {
                         "complexity_adjustment": {"type": "integer",
-                                                  "minimum": -complexity.ADJUSTMENT_LIMIT,
-                                                  "maximum": complexity.ADJUSTMENT_LIMIT,
-                                                  "description": f"Change to the rule-based complexity score, -{complexity.ADJUSTMENT_LIMIT} to +{complexity.ADJUSTMENT_LIMIT}; 0 when the counts already tell the story"},
+                                                  "minimum": -limit,
+                                                  "maximum": limit,
+                                                  "description": f"Change to the rule-based complexity score, -{limit} to +{limit}; 0 when the counts already tell the story"},
                         "complexity_reasoning": {"type": "string",
                                                  "description": "One concise sentence explaining the complexity adjustment"},
                         "deprecated_apis": {"type": "array", "items": {"type": "string"},
@@ -262,7 +266,7 @@ Your findings are handed to an automated upgrade agent (AWS Transform) as adviso
 - Flag dependency compatibility issues (pinned versions, known incompatible packages)
 - If a Known vulnerabilities section is given, every entry in it is verified: add each affected package to dependency_issues with the version that fixes it
 - In security_findings, list only insecure code patterns you can see in the source (for example unsafe archive extraction, command or shell injection, path traversal, hardcoded secrets, unvalidated URLs), naming the file and function; never invent CVE ids
-- Complexity is scored by rules from your lists: each breaking change +{complexity.BREAKING_POINTS} (at most {complexity.BREAKING_CAP}), each deprecated API +{complexity.DEPRECATED_POINTS} (at most {complexity.DEPRECATED_CAP}), each dependency issue +{complexity.DEPENDENCY_POINTS} (at most {complexity.DEPENDENCY_CAP}), plus code size; LOW is 0-29, MEDIUM 30-59, HIGH 60+. Do NOT pick a level. Return only complexity_adjustment (-{complexity.ADJUSTMENT_LIMIT} to +{complexity.ADJUSTMENT_LIMIT}) for what the counts miss (for example many call sites of one deprecated API, tangled logic, no tests; or a long but trivial change) and one sentence in complexity_reasoning; return 0 when the counts already tell the story
+- Complexity is scored by rules from your lists: each breaking change +{cr['breakingEach']} (at most {cr['breakingCap']}), each deprecated API +{cr['deprecatedEach']} (at most {cr['deprecatedCap']}), each dependency issue +{cr['depsEach']} (at most {cr['depsCap']}), plus code size; LOW is below {cr['bandMedium']}, MEDIUM {cr['bandMedium']}-{cr['bandHigh'] - 1}, HIGH {cr['bandHigh']}+. Do NOT pick a level. Return only complexity_adjustment (-{limit} to +{limit}; 0 when it is 0) for what the counts miss (for example many call sites of one deprecated API, tangled logic, no tests; or a long but trivial change) and one sentence in complexity_reasoning; return 0 when the counts already tell the story
 - Provide a clear summary explaining your reasoning
 - If the code is clean with no issues, say so explicitly — do not invent problems
 
@@ -301,7 +305,8 @@ def _table():
     return boto3.resource("dynamodb", region_name=get_region()).Table(TABLE_NAME)
 
 
-def _priority_with_security(table, key: str, vulnerabilities: List[dict]) -> Dict[str, Any]:
+def _priority_with_security(table, key: str, vulnerabilities: List[dict],
+                            rules: Optional[dict] = None) -> Dict[str, Any]:
     """Security bonus fields, plus the re-computed priority score when Discover
     already scored the row: score = clamp(base + Nova adjustment + bonus).
 
@@ -313,12 +318,12 @@ def _priority_with_security(table, key: str, vulnerabilities: List[dict]) -> Dic
         Key={"item_key": key},
         ProjectionExpression="priority_base, priority_adjustment, invocation_count_14d, avg_daily_invokes",
     ).get("Item") or {}
-    bonus, reason = security.security_bonus(vulnerabilities, security.is_inactive(row))
+    bonus, reason = security.security_bonus(vulnerabilities, security.is_inactive(row), rules)
     out: Dict[str, Any] = {"priority_security_bonus": bonus, "priority_security_reason": reason}
     if row.get("priority_base") is not None:
         without = max(0, min(100, int(row["priority_base"]) + int(row.get("priority_adjustment", 0) or 0)))
         score = security.final_score(without, bonus)
-        out.update({"priority_score": score, "priority_label": _priority_label(score)})
+        out.update({"priority_score": score, "priority_label": _priority_label(score, rules)})
     return out
 
 
@@ -346,8 +351,9 @@ def assess_one(session: boto3.session.Session, target: dict, when: str) -> dict:
     code_info = read_source_code(download["extract_path"], download["source_files"])
     pins = security.pinned_dependencies(download["extract_path"], download["source_files"])
     vulnerabilities, vuln_scan = security.lookup(pins)
-    assessment = assess_with_ai(session, function_arn, runtime, code_info, vulnerabilities)
-    cx = complexity.complexity_score(assessment, code_info)
+    rules = scoring_rules.load()  # Settings > Scoring rules, defaults when unset
+    assessment = assess_with_ai(session, function_arn, runtime, code_info, vulnerabilities, rules)
+    cx = complexity.complexity_score(assessment, code_info, rules)
 
     updates = convert_floats({
         "migration_status": "ASSESSED",
@@ -372,7 +378,7 @@ def assess_one(session: boto3.session.Session, target: dict, when: str) -> dict:
         "source_truncated": bool(code_info.get("source_truncated", False)),
         "assessed_at": when,
     })
-    updates.update(_priority_with_security(table, key, vulnerabilities))
+    updates.update(_priority_with_security(table, key, vulnerabilities, rules))
 
     # Field-scoped SET of the attributes the assessment owns (mirrors
     # migrate._set_fields); anything else on the fn# row is left untouched.

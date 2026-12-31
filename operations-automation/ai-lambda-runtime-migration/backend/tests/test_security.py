@@ -8,6 +8,7 @@ import pytest
 
 import assess
 import security
+from tests.legacy_rules import LEGACY
 from security import (cvss3_base_score, is_requirements_file, parse_pins, pinned_dependencies,
                       record_severity, security_bonus, vulnerabilities_for)
 
@@ -143,16 +144,16 @@ def _v(sev, dev=False, vid="CVE-1"):
     ([_v("MODERATE"), _v("HIGH"), _v("CRITICAL", dev=True)], 10),   # highest wins, no sum
 ])
 def test_security_bonus_table(vulns, bonus):
-    assert security_bonus(vulns, inactive=False)[0] == bonus
+    assert security_bonus(vulns, inactive=False, rules=LEGACY)[0] == bonus
 
 
 def test_inactive_function_gets_no_bonus_but_a_reason():
-    bonus, reason = security_bonus([_v("CRITICAL")], inactive=True)
+    bonus, reason = security_bonus([_v("CRITICAL")], inactive=True, rules=LEGACY)
     assert bonus == 0 and "inactive" in reason
 
 
 def test_bonus_reason_names_the_cve():
-    assert security_bonus([_v("HIGH", vid="CVE-2024-1")], False)[1] == "+10 security: CVE-2024-1 in p (high)"
+    assert security_bonus([_v("HIGH", vid="CVE-2024-1")], False, LEGACY)[1] == "+10 security: CVE-2024-1 in p (high)"
 
 
 def test_final_score_clamped():
@@ -162,6 +163,7 @@ def test_final_score_clamped():
 # --- assess_one writes the bonus and the re-computed score ----------------------
 
 def _run_assess(monkeypatch, row, vulns):
+    monkeypatch.setattr(assess.scoring_rules, "load", lambda: LEGACY)
     table = MagicMock()
     table.get_item.return_value = {"Item": row}
     monkeypatch.setattr(assess, "_table", lambda: table)
@@ -173,7 +175,7 @@ def _run_assess(monkeypatch, row, vulns):
     monkeypatch.setattr(assess.security, "lookup", lambda pins: (vulns, "ok"))
     seen = {}
 
-    def fake_ai(session, arn, runtime, code_info, v=None):
+    def fake_ai(session, arn, runtime, code_info, v=None, rules=None):
         seen["vulns"] = v
         return {"complexity": "LOW", "summary": "s", "migration_risks": "none", "deprecated_apis": [],
                 "breaking_changes": [], "dependency_issues": [], "security_findings": ["f"]}

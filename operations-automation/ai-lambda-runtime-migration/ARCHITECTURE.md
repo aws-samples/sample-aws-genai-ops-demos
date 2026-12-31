@@ -51,7 +51,10 @@ execution history:
    TA-eligible account × region, query TA check `L4dfs2Q4C5`, enrich each hit
    with Lambda API configuration and CloudWatch metrics, compute a rule-based
    priority score and let Nova (constrained decoding / tool use) adjust it by at
-   most ±15. Container-image functions are skipped (cannot migrate via code).
+   most priority.novaLimit (±10 by default). All points come from the scoring
+   rules (`backend/scoring_rules.py`, Settings > Scoring rules, row
+   `settings#scoring`); a rule set whose highest possible score passes 100 is
+   refused. Container-image functions are skipped (cannot migrate via code).
 4. **Assess migration complexity and risks** — one durable unit per function.
    Download the deployment package (source plus manifests), look up each exact
    pinned dependency on OSV.dev (`backend/security.py`: names and versions only,

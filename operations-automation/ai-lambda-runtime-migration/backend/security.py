@@ -33,7 +33,8 @@ LOOKUP_ENABLED = os.environ.get("VULN_LOOKUP", "on").lower() != "off"
 
 SEVERITY_ORDER = ["UNKNOWN", "LOW", "MODERATE", "HIGH", "CRITICAL"]
 # Security bonus added to the priority score, by the highest severity found.
-SEVERITY_BONUS = {"CRITICAL": 15, "HIGH": 10, "MODERATE": 5, "LOW": 0, "UNKNOWN": 0}
+# The bonus per severity lives in the scoring rules (scoring_rules.py,
+# priority.secCritical/secHigh/secModerate/secLow); see severity_points.
 
 REQUIREMENTS_RE = re.compile(r"requirements[\w.\-]*\.txt", re.IGNORECASE)
 DEV_FILE_RE = re.compile(r"(^|[\-_.])(dev|test|tests|testing|ci|lint|docs)([\-_.]|$)", re.IGNORECASE)
@@ -320,24 +321,35 @@ def is_inactive(row: dict) -> bool:
             and float(row.get("avg_daily_invokes", 0) or 0) == 0)
 
 
-def security_bonus(vulns: List[Dict[str, Any]], inactive: bool) -> Tuple[int, str]:
+def severity_points(rules: Optional[dict] = None) -> Dict[str, int]:
+    """Bonus by severity from the scoring rules (scoring_rules.py). Pure."""
+    import scoring_rules  # lazy: scoring_rules is plain data, no cycle
+    p = (rules or scoring_rules.DEFAULTS)["priority"]
+    return {"CRITICAL": p["secCritical"], "HIGH": p["secHigh"], "MODERATE": p["secModerate"],
+            "LOW": p["secLow"], "UNKNOWN": 0}
+
+
+def security_bonus(vulns: List[Dict[str, Any]], inactive: bool, rules: Optional[dict] = None) -> Tuple[int, str]:
     """(bonus, reason) added to the priority score. Pure, deterministic.
 
-    The highest-severity finding sets the bonus (CRITICAL +15, HIGH +10,
-    MODERATE +5, LOW/UNKNOWN 0); a finding only in a dev/test manifest counts
-    half. An inactive function gets no bonus: it is a cleanup candidate, not a
-    migration to move up. Bonuses do not add up, so the cap is +15.
+    The highest-severity finding sets the bonus (points per severity from the
+    scoring rules); a finding only in a dev/test manifest keeps secDevPercent of
+    it. An inactive function gets no bonus unless secInactive is on: it is a
+    cleanup candidate, not a migration to move up. Bonuses do not add up.
     """
     if not vulns:
         return 0, ""
+    import scoring_rules
+    p = (rules or scoring_rules.DEFAULTS)["priority"]
+    points = severity_points(rules)
     best, best_v = 0, None
     for v in vulns:
-        bonus = SEVERITY_BONUS.get(v["severity"], 0)
+        bonus = points.get(v["severity"], 0)
         if v.get("dev"):
-            bonus //= 2
+            bonus = (bonus * p["secDevPercent"]) // 100
         if bonus > best:
             best, best_v = bonus, v
-    if inactive:
+    if inactive and not p["secInactive"]:
         return 0, f"no security bonus: inactive function ({len(vulns)} known vulnerabilit{'y' if len(vulns) == 1 else 'ies'})"
     if best_v is None:
         return 0, ""

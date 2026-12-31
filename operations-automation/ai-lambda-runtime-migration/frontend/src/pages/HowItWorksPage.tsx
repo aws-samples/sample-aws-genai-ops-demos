@@ -49,14 +49,14 @@ const SCAN_STEPS: StepRow[] = [
   {
     step: 'Discover functions using deprecated runtimes and prioritize',
     durableStep: 'discover-<account>-<region>',
-    what: 'Reads Trusted Advisor check L4dfs2Q4C5, enriches each function with its Lambda configuration, tags and CloudWatch invocations; the priority is a rule-based score (alert status, deadline, usage) that Amazon Nova adjusts by at most ±15 from the tags and the function name.',
+    what: 'Reads Trusted Advisor check L4dfs2Q4C5, enriches each function with its Lambda configuration, tags and CloudWatch invocations; the priority is a rule-based score (alert status, deadline, usage) that Amazon Nova adjusts a little (±10 by default) from the tags and the function name. Every point is editable in Settings > Scoring rules, and no rule set can give more than 100.',
     service: 'Trusted Advisor, Lambda, CloudWatch, Amazon Bedrock',
     fails: 'The account/region cell is reported as failed; the other cells continue.',
   },
   {
     step: 'Assess migration complexity and risks',
     durableStep: 'list-discovered, assess-<account>-<i>',
-    what: 'Downloads each deployment package (source plus manifests such as package.json or requirements*.txt), looks up the exact pinned dependency versions on OSV.dev for known vulnerabilities, and asks Nova for the deprecated APIs, breaking changes, dependency issues, insecure code patterns and risks. Complexity is scored by rules from those counts and the code size, and Nova adjusts it by at most ±15 (Low 0–29, Medium 30–59, High 60+). The highest CVE severity adds a security bonus to the priority (critical +15, high +10, moderate +5; half for dev/test-only; none when inactive). The target runtime is fixed per language family by the managed transformation.',
+    what: 'Downloads each deployment package (source plus manifests such as package.json or requirements*.txt), looks up the exact pinned dependency versions on OSV.dev for known vulnerabilities, and asks Nova for the deprecated APIs, breaking changes, dependency issues, insecure code patterns and risks. Complexity is scored by rules from those counts and the code size, and Nova adjusts it by at most ±15 (Low 0–29, Medium 30–59, High 60+). The highest CVE severity adds a security bonus to the priority (by default critical +10, high +7, moderate +3; half for dev/test-only; none when inactive). The target runtime is fixed per language family by the managed transformation.',
     service: 'Lambda, Amazon Bedrock',
     fails: 'The function is counted as skipped in the Discover summary.',
   },
