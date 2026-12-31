@@ -333,8 +333,35 @@ def test_discover_scope_writes_priority_base_and_adjustment(monkeypatch):
     assert prio[0].kwargs["Key"] == {"item_key": item_key("111", "us-east-1", arn)}
     expr = prio[0].kwargs["UpdateExpression"]
     assert "priority_base = :b" in expr and "priority_adjustment = :a" in expr
-    assert prio[0].kwargs["ExpressionAttributeValues"] == {
-        ":s": 80, ":l": "CRITICAL", ":r": "prod tag", ":b": 72, ":a": 8}
+    assert "priority_base_parts = :p" in expr
+    values = prio[0].kwargs["ExpressionAttributeValues"]
+    parts = values.pop(":p")
+    assert values == {":s": 80, ":l": "CRITICAL", ":r": "prod tag", ":b": 72, ":a": 8}
+    assert [p["step"] for p in parts] == ["Deprecation status", "Deadline", "Usage"]
+
+
+def test_discover_scope_keeps_the_stored_security_bonus(monkeypatch):
+    """An existing row carries the bonus the last Assess stored (security.py):
+    the re-score adds it again, so a scan never drops it until Assess re-runs."""
+    arn = "arn:aws:lambda:us-east-1:111:function:old"
+    table = _patch_scope(monkeypatch)
+    existing = {"item_key": item_key("111", "us-east-1", arn), "function_arn": arn,
+                "region": "us-east-1", "account_id": "111", "priority_security_bonus": 10}
+    monkeypatch.setattr(discover, "read_account_inventory", lambda session, account_id: [existing])
+    monkeypatch.setattr(discover, "query_trusted_advisor",
+                        lambda session, region: {"functions": [_ta_fn(arn)], "message": "Found 1 function(s)."})
+    monkeypatch.setattr(discover, "prioritize_with_bedrock",
+                        lambda session, region, functions: {
+                            arn: {"score": 75, "base": 70, "adjustment": 5, "reasoning": "r"}})
+
+    discover_scope(MagicMock(), {"account_id": "111", "region": "us-east-1", "support_tier": "business"},
+                   "run1", "2025-01-01T00:00:00Z")
+
+    prio = [c for c in table.update_item.call_args_list
+            if c.kwargs["UpdateExpression"].startswith("SET priority_score")]
+    values = prio[0].kwargs["ExpressionAttributeValues"]
+    assert values[":s"] == 85 and values[":l"] == "CRITICAL"
+    assert values[":b"] == 70 and values[":a"] == 5   # parts unchanged, bonus kept apart
 
 
 def test_discover_scope_keys_functions_under_the_function_region(monkeypatch):

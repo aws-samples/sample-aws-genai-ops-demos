@@ -53,9 +53,16 @@ execution history:
    priority score and let Nova (constrained decoding / tool use) adjust it by at
    most ±15. Container-image functions are skipped (cannot migrate via code).
 4. **Assess migration complexity and risks** — one durable unit per function.
-   Download the deployment package (source plus manifests), send it to Nova for an
-   AI assessment (complexity, deprecated APIs, breaking changes, dependency
-   issues, migration risks), and store the result.
+   Download the deployment package (source plus manifests), look up each exact
+   pinned dependency on OSV.dev (`backend/security.py`: names and versions only,
+   never source; a failed lookup is recorded, never fatal), send the code and the
+   verified CVE facts to Nova for an AI assessment (a bounded complexity adjustment
+   on top of the rule score in `backend/complexity.py`, deprecated APIs,
+   breaking changes, dependency issues, insecure code patterns, migration risks),
+   add the deterministic security bonus to the priority score (highest severity:
+   +15/+10/+5/0, half for dev/test-only, none when inactive; stored as
+   `priority_security_bonus` and re-applied by later Discover scores), and store
+   the result.
 5. **Summarize findings and update the inventory** — assemble the bounded run
    summary: counts, per-account tiers, and `accounts_not_checked` (the accounts
    skipped in step 2). Finalize the inventory.
@@ -175,7 +182,8 @@ named with its handler and runtime, to the resolved target; leave the rest of
 the repository untouched), for Python only a short paragraph on the Lambda
 handler and template conventions a generic language upgrade cannot infer, then
 the non-empty assessment findings (deprecated APIs, breaking changes, dependency
-issues, migration risks) as an advisory paragraph. The target is the assessed
+issues, known vulnerabilities with their fixed versions, security findings,
+migration risks) as an advisory paragraph. The target is the assessed
 one when it is valid for the family and newer than the source runtime, else the
 family default (`nodejs24.x`, `dotnet10`, `python3.13`). The
 migration is built from a second Lambda durable function (`backend/migrate.py`), a CodeBuild project running the `atx`

@@ -32,6 +32,7 @@ from botocore.exceptions import ClientError
 from aws_utils import get_region  # staged copy of shared/utils/aws_utils.py
 from common import convert_floats, extract_region, extract_function_name, error_code as _error_code
 from model_id import model_id as _model_id  # computed once at init from staged aws_utils
+import security
 
 logger = logging.getLogger(__name__)
 
@@ -428,30 +429,49 @@ def base_priority_score(fn: dict) -> int:
     Examples: Red / -79 days / 42 per day -> 85; Red / -79 / 5 -> 80;
     Yellow / 0 days / 1 per day -> 60; Yellow / 150 days / 1 -> 50; inactive -> 15.
     """
+    return max(0, min(100, sum(p["points"] for p in base_priority_parts(fn))))
+
+
+def base_priority_parts(fn: dict) -> List[dict]:
+    """The rule steps behind base_priority_score, shown by the dashboard. Pure.
+
+    [{step, points, detail}] whose points add up to the base before the clamp.
+    The first part is the starting value; the others are signed changes.
+    """
     invokes_14d = int(fn.get("invocation_count_14d", 0) or 0)
     daily = float(fn.get("avg_daily_invokes", 0) or 0)
     if invokes_14d == 0 and daily == 0:
-        return 15
+        return [{"step": "Usage", "points": 15,
+                 "detail": "No calls in 14 days: inactive. A fixed 15, no other rule applies."}]
     red = str(fn.get("alert_status", "")).lower() == "red"
     days = int(fn.get("days_to_deprecation", 0) or 0)
-    score = 75 if red else 50
+    parts = [{"step": "Deprecation status", "points": 75 if red else 50,
+              "detail": (f"Red: runtime deprecated {abs(days)} days ago (Trusted Advisor)" if red
+                         else f"Yellow: runtime deprecated in {days} days (Trusted Advisor)")}]
     if red:
         if days <= -180:
-            score += 10
+            deadline, why = 10, "180 days or more past the deadline"
         elif days < 0:
-            score += 5
+            deadline, why = 5, "Past the deadline"
+        else:
+            deadline, why = 0, "Deadline not passed yet"
+    elif days <= 30:
+        deadline, why = 10, "30 days or less left"
+    elif days <= 90:
+        deadline, why = 5, "90 days or less left"
     else:
-        if days <= 30:
-            score += 10
-        elif days <= 90:
-            score += 5
+        deadline, why = 0, "More than 90 days left"
+    parts.append({"step": "Deadline", "points": deadline, "detail": why})
     if daily >= 100:
-        score += 10
+        usage, band = 10, "100 or more"
     elif daily >= 10:
-        score += 5
+        usage, band = 5, "between 10 and 100"
     elif daily < 1:
-        score -= 5
-    return max(0, min(100, score))
+        usage, band = -5, "under 1"
+    else:
+        usage, band = 0, "between 1 and 10"
+    parts.append({"step": "Usage", "points": usage, "detail": f"{round(daily, 1):g} calls a day ({band})"})
+    return parts
 
 
 def fallback_priorities(func_summaries: List[dict]) -> Dict[str, dict]:
@@ -814,7 +834,10 @@ def discover_scope(session: boto3.session.Session, cell: dict, run_id: str, when
             )
             all_active.append({**fn, "item_key": key, "account_id": account_id,
                                "account_name": account_name, "region": fn_region,
-                               "migration_status": "DISCOVERED"})
+                               "migration_status": "DISCOVERED",
+                               # Set by the previous Assess (security.py); kept so
+                               # this re-score does not drop it until Assess runs again.
+                               "priority_security_bonus": int(existing_row.get("priority_security_bonus", 0) or 0)})
 
     # Resolved: in our inventory but no longer flagged by TA this run (key carries
     # region). Trusted Advisor never reports a Green "OK" row — a fixed function
@@ -843,21 +866,26 @@ def discover_scope(session: boto3.session.Session, cell: dict, run_id: str, when
 
     # Prioritization of this run's active functions (keyed by item_key so the
     # score lands on the right region's row): rule-based base + bounded Nova
-    # adjustment, written field-scoped so the row's other history is untouched.
+    # adjustment, plus the security bonus the last Assess stored (security.py),
+    # written field-scoped so the row's other history is untouched.
     if all_active:
         priorities = prioritize_with_bedrock(session, region, all_active)
         arn_to_key = {f["function_arn"]: f["item_key"] for f in all_active}
+        bonus_by_arn = {f["function_arn"]: int(f.get("priority_security_bonus", 0) or 0) for f in all_active}
+        fn_by_arn = {f["function_arn"]: f for f in all_active}
         for arn, p in priorities.items():
             key = arn_to_key.get(arn)
             if not key:
                 continue
+            score = security.final_score(p["score"], bonus_by_arn.get(arn, 0))
             table.update_item(
                 Key={"item_key": key},
                 UpdateExpression="SET priority_score = :s, priority_label = :l, priority_reasoning = :r, "
-                                 "priority_base = :b, priority_adjustment = :a",
+                                 "priority_base = :b, priority_adjustment = :a, priority_base_parts = :p",
                 ExpressionAttributeValues={
-                    ":s": p["score"], ":l": _priority_label(p["score"]), ":r": p["reasoning"],
-                    ":b": p["base"], ":a": p["adjustment"]},
+                    ":s": score, ":l": _priority_label(score), ":r": p["reasoning"],
+                    ":b": p["base"], ":a": p["adjustment"],
+                    ":p": convert_floats(base_priority_parts(fn_by_arn.get(arn, {})))},
             )
 
     result = {
