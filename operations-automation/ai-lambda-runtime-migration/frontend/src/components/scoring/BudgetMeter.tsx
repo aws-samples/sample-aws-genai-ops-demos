@@ -14,8 +14,8 @@ export default function BudgetMeter({ parts }: { parts: BudgetPart[] }) {
     <SpaceBetween size="xxs">
       <ProgressBar
         value={Math.min(sum, LIMIT)}
-        label="Highest possible score"
-        description={parts.map((x) => `${x.part} ${x.most}`).join(' + ')}
+        label="Highest possible score with the current settings"
+        description={`If every rule below hits at once: ${parts.map((x) => `${x.part} ${x.most}`).join(' + ')}`}
         status={over ? 'error' : 'in-progress'}
         resultText={`${sum} of ${LIMIT}`}
         additionalInfo={over ? undefined : sum === LIMIT ? 'Uses the full 100.' : `${LIMIT - sum} points left.`}

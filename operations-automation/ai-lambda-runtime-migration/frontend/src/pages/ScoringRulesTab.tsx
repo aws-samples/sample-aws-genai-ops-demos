@@ -174,7 +174,7 @@ const Change = ({ from, to, types }: { from: string; to: string; types: Record<s
       </SpaceBetween>
     );
 
-function Preview({ rules, functions, loading }: { rules: ScoringRules; functions: MigrationFunction[]; loading: boolean }) {
+function Preview({ rules, functions, loading, edited }: { rules: ScoringRules; functions: MigrationFunction[]; loading: boolean; edited: boolean }) {
   const [onlyChanges, setOnlyChanges] = useState(true);
   const [page, setPage] = useState(1);
   const rows: PreviewRow[] = useMemo(() => functions
@@ -194,13 +194,17 @@ function Preview({ rules, functions, loading }: { rules: ScoringRules; functions
   const pages = Math.max(1, Math.ceil(shown.length / PAGE));
   const current = Math.min(page, pages);
   return (
-    <Container header={<Header variant="h2" description={`Your ${rows.length} active functions, scored with the rules on the left. Nova's last answers are kept.`}>Preview</Header>}>
+    <Container header={<Header variant="h2" description={`What would change in the functions table if you saved the rules on the left. Uses your ${rows.length} active functions and Nova's last answers.`}>Preview</Header>}>
       <SpaceBetween size="l">
         <KeyValuePairs columns={2} items={[
-          { label: 'Priority level changes', value: <Box fontSize="heading-xl" fontWeight="bold">{pChanged}</Box> },
-          { label: 'Complexity level changes', value: <Box fontSize="heading-xl" fontWeight="bold">{cChanged}</Box> },
+          { label: 'Functions that change priority level', value: <Box fontSize="heading-xl" fontWeight="bold">{pChanged}</Box> },
+          { label: 'Functions that change complexity level', value: <Box fontSize="heading-xl" fontWeight="bold">{cChanged}</Box> },
         ]} />
-        {!loading && pChanged === 0 && cChanged === 0 && <StatusIndicator type="success">No level changes from today.</StatusIndicator>}
+        {!loading && pChanged === 0 && cChanged === 0 && (
+          <StatusIndicator type="info">
+            {edited ? 'Your edits move no function to another level.' : 'No rule changed yet. Edit a value on the left to see what it changes here.'}
+          </StatusIndicator>
+        )}
         <Toggle checked={onlyChanges} onChange={({ detail }) => { setOnlyChanges(detail.checked); setPage(1); }}>Show only functions that change</Toggle>
         <Table
           variant="embedded"
@@ -209,7 +213,7 @@ function Preview({ rules, functions, loading }: { rules: ScoringRules; functions
           items={shown.slice((current - 1) * PAGE, current * PAGE)}
           trackBy="name"
           wrapLines
-          empty={<Box textAlign="center" color="text-body-secondary">No level changes</Box>}
+          empty={<Box textAlign="center" color="text-body-secondary">No function changes level</Box>}
           columnDefinitions={[
             { id: 'name', header: 'Function', cell: (r) => r.name },
             { id: 'p', header: 'Priority', cell: (r) => <SpaceBetween size="xxxs"><Change from={r.pOld} to={r.pNew} types={P_TYPE} /><Box variant="small" color="text-body-secondary">{r.pScore}</Box></SpaceBetween> },
@@ -310,7 +314,7 @@ export default function ScoringRulesTab() {
             <PriorityRulesForm p={rules.priority} set={setP} />
             <ComplexityRulesForm c={rules.complexity} set={setC} />
           </SpaceBetween>
-          <Preview rules={rules} functions={functions} loading={loadingFns} />
+          <Preview rules={rules} functions={functions} loading={loadingFns} edited={dirty} />
         </Grid>
       </SpaceBetween>
     </Form>
