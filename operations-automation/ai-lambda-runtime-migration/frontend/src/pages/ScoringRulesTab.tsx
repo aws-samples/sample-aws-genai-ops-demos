@@ -74,9 +74,24 @@ const COMPLEXITY_LEVELS: RuleRow<CNum>[] = [
 ];
 
 // Error for a typed value that would let a score pass 100 (or a level outside 0-100).
+// Thresholds (days, calls, lines) are counts, not points.
+const COUNT_KEYS = new Set(['redFarDays', 'yellowNearDays', 'yellowSoonDays', 'usageHighCalls', 'usageMidCalls',
+  'usageLowCalls', 'sizeMidLines', 'sizeBigLines']);
+// Complexity "each" points and the cap ("at most") of the same list.
+const EACH_CAP: Record<string, string> = { breakingEach: 'breakingCap', deprecatedEach: 'deprecatedCap', depsEach: 'depsCap' };
+const CAP_EACH: Record<string, string> = Object.fromEntries(Object.entries(EACH_CAP).map(([e, c]) => [c, e]));
+
 function limitError<R extends object>(rules: R, key: keyof R, value: number,
   budget: (r: R) => BudgetPart[], isLevel: boolean): string | undefined {
+  const k = String(key);
+  const r = rules as unknown as Record<string, number>;
+  if (!Number.isInteger(value)) return 'Use a whole number.';
   if (isLevel) return value < 0 || value > LIMIT ? 'Use a score from 0 to 100.' : undefined;
+  if (COUNT_KEYS.has(k)) return value < 0 ? 'Use 0 or more.' : undefined;
+  // No single rule can be worth more than a whole score.
+  if (value > LIMIT || value < -LIMIT) return `Use a number from −${LIMIT} to ${LIMIT}.`;
+  if (EACH_CAP[k] && value > r[EACH_CAP[k]]) return `Use ${r[EACH_CAP[k]]} or less: one item cannot add more than the list's cap.`;
+  if (CAP_EACH[k] && value < r[CAP_EACH[k]]) return `Use ${r[CAP_EACH[k]]} or more: the cap cannot be lower than one item.`;
   const next = budgetTotal(budget({ ...rules, [key]: value }));
   if (next <= LIMIT) return undefined;
   return `This makes the highest score ${next}. Use ${value - (next - LIMIT)} or less.`;

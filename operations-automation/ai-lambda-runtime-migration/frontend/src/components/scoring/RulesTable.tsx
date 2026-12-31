@@ -45,9 +45,18 @@ export function RulesTable<K extends string>({ rows, values, set, pointsHeader =
       wrapLines
       items={rows}
       trackBy="id"
+      ariaLabels={{
+        activateEditLabel: (column, item) => `Edit ${item.rule} ${typeof column.header === 'string' ? column.header : ''}`,
+        cancelEditLabel: () => 'Cancel',
+        submitEditLabel: () => 'Save value',
+        tableLabel: 'Scoring rules',
+      }}
       submitEdit={(item, column, newValue) => {
         const target = column.id === 'threshold' ? item.threshold?.key : item.points?.key;
-        if (target != null) set(target, Number(newValue));
+        if (target == null || newValue == null || newValue === '') return;
+        // Second guard behind the cell validation: never store a refused value.
+        if (check?.(target, Number(newValue))) throw new Error(check(target, Number(newValue)));
+        set(target, Number(newValue));
       }}
       columnDefinitions={[
         { id: 'group', header: 'Step', width: 120, cell: (r) => <Badge color="grey">{r.group}</Badge> },

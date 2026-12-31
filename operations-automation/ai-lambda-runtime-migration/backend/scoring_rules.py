@@ -162,6 +162,11 @@ def normalize(raw: Any) -> Tuple[Dict[str, Dict[str, Any]], List[str]]:
         errors.append("Priority levels must go down: Critical > High > Medium > Low.")
     if not c["bandHigh"] > c["bandMedium"]:
         errors.append("Complexity levels must go down: High > Medium.")
+    for each, cap, name in (("breakingEach", "breakingCap", "Breaking change"),
+                            ("deprecatedEach", "deprecatedCap", "Deprecated API"),
+                            ("depsEach", "depsCap", "Dependency issue")):
+        if c[each] > c[cap]:
+            errors.append(f"Complexity: {name}, each ({c[each]}) cannot be more than its cap ({c[cap]}).")
     for name, parts in (("Priority", priority_budget(p)), ("Complexity", complexity_budget(c))):
         top = budget_total(parts)
         if top > LIMIT:

@@ -53,6 +53,8 @@ def test_inactive_path_counts_when_it_is_the_highest():
     ("priority", {"secInactive": "yes"}, "true or false"),
     ("complexity", {"bandMedium": 60}, "High > Medium"),
     ("complexity", {"breakingCap": 50}, "highest possible score is 110"),
+    ("complexity", {"breakingEach": 50}, "cannot be more than its cap (40)"),
+    ("complexity", {"depsEach": 150}, "between -100 and 100"),
 ])
 def test_invalid_rules_are_refused(group, change, message):
     _, errors = normalize(_with(group, **change))
